@@ -1,0 +1,15 @@
+{
+  "description": "Add the Frantic main-thread rules and the skill routing line to every session",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.md\""
+          }
+        ]
+      }
+    ]
+  }
+}

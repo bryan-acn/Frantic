@@ -1,0 +1,14 @@
+{
+  "name": "frantic",
+  "description": "The Frantic workflow kit for Claude Code",
+  "owner": {
+    "name": "Frantic maintainers"
+  },
+  "plugins": [
+    {
+      "name": "frantic",
+      "source": "./",
+      "description": "Keep the main thread free while background helpers write the spec, implement it and review it on a frozen tree"
+    }
+  ]
+}

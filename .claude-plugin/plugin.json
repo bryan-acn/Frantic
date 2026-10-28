@@ -1,0 +1,9 @@
+{
+  "name": "frantic",
+  "version": "0.1.0",
+  "author": {
+    "name": "Frantic maintainers"
+  },
+  "description": "Keep the main thread free while background helpers write the spec, implement it and review it on a frozen tree",
+  "keywords": ["orchestration", "subagents", "specs", "review"]
+}

@@ -1,0 +1,525 @@
+import importlib.util
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parent / "check_specs.py"
+
+_spec = importlib.util.spec_from_file_location("check_specs", SCRIPT)
+check_specs = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(check_specs)
+
+CORE_PY = """class Settings:
+    def _validate(self):
+        return helper()
+
+
+def helper():
+    return 1
+"""
+
+MAIN_TF = """terraform {
+  required_version = ">= 1.5"
+}
+
+provider "azurerm" {
+  purge_soft_delete_on_destroy = false
+}
+
+locals {
+  tags = { "Created By" = "someone" }
+  settings = {
+    inner = 1
+  }
+  after_nested = true
+}
+
+variable "region" {
+  type = string
+}
+
+data "azurerm_resource_group" "main" {
+  name = "rg"
+}
+
+resource "azurerm_key_vault" "main" {
+  name                     = "kv"
+  purge_protection_enabled = true
+}
+
+module "net" {
+  source = "./net"
+}
+
+output "nat_ip" {
+  value = "1.2.3.4"
+}
+"""
+
+TEST_CORE_PY = '''SOURCE_IN_A_STRING = """
+def test_in_string():
+    pass
+"""
+
+
+def helper_for_tests():
+    return 1
+
+
+def test_helper():
+    def test_nested():
+        pass
+
+
+async def test_async_top():
+    pass
+
+
+class TestGroup:
+    async def test_async_helper(self):
+        pass
+
+    def helper_method(self):
+        pass
+
+
+class Group:
+    def test_in_plain_class(self):
+        pass
+'''
+
+PASSING_SPEC = """# Demo
+
+## 1. Purpose
+
+Mentions **DEMO-9** in bold, which is not a definition.
+
+## 2. Behaviour
+
+### A subsection
+
+- **DEMO-1** Does a thing.
+  - **DEMO-8** is indented, so not a definition.
+- **DEMO-2** Does another thing.
+
+## 7. Code map
+
+| Rule | Code | Tests |
+|---|---|---|
+| DEMO-1 | `app/core.py:helper()`, `app/core.py:Settings._validate` (see `a | b` and `missing.py`) | `tests/test_core.py::test_helper`; `tests/test_core.py::TestGroup::test_async_helper` |
+| DEMO-2 | `infra/main.tf:azurerm_key_vault.main`; `app` | manual: checked by plan review |
+
+Tests: text after the table is ignored | even with pipes.
+"""
+
+
+def build_repo(root, specs=None):
+    (root / "app").mkdir()
+    (root / "app" / "core.py").write_text(CORE_PY, encoding="utf-8")
+    (root / "infra").mkdir()
+    (root / "infra" / "main.tf").write_text(MAIN_TF, encoding="utf-8")
+    (root / "tests").mkdir()
+    (root / "tests" / "test_core.py").write_text(TEST_CORE_PY, encoding="utf-8")
+    (root / "docs" / "specs").mkdir(parents=True)
+    (root / "docs" / "specs" / "README.md").write_text("No Behaviour or Code map here.\n", encoding="utf-8")
+    for name, text in (specs or {"demo.md": PASSING_SPEC}).items():
+        (root / "docs" / "specs" / name).write_text(text, encoding="utf-8")
+    return root
+
+
+def spec(rules=("DEMO-1",), rows=None, behaviour_heading="## 2. Behaviour", code_map=None):
+    if rows is None:
+        rows = [f"| {rule} | `app/core.py` | manual: reviewed |" for rule in rules]
+    if code_map is None:
+        code_map = "## 7. Code map\n\n| Rule | Code | Tests |\n|---|---|---|\n" + "\n".join(rows) + "\n"
+    definitions = "\n".join(f"- **{rule}** Does something." for rule in rules)
+    return f"# Demo\n\n{behaviour_heading}\n\n{definitions}\n\n{code_map}"
+
+
+def problems_for(tmp_path, text):
+    return check_specs.check(build_repo(tmp_path, {"demo.md": text}))
+
+
+def row_problems(tmp_path, code="`app/core.py`", tests="manual: reviewed"):
+    return problems_for(tmp_path, spec(rows=[f"| DEMO-1 | {code} | {tests} |"]))
+
+
+def test_passing_fixture_has_no_problems(tmp_path):
+    assert check_specs.check(build_repo(tmp_path)) == []
+
+
+def test_script_on_passing_fixture_prints_nothing_and_exits_0(tmp_path):
+    root = build_repo(tmp_path)
+    result = subprocess.run([sys.executable, str(SCRIPT)], cwd=root, capture_output=True, text=True)
+    assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
+
+
+def test_script_on_failing_fixture_prints_problems_and_exits_1(tmp_path):
+    root = build_repo(tmp_path, {"demo.md": spec(rows=[])})
+    result = subprocess.run([sys.executable, str(SCRIPT)], cwd=root, capture_output=True, text=True)
+    assert result.returncode == 1
+    assert result.stdout.splitlines() == ["demo.md: DEMO-1: no Code map row"]
+
+
+# SPEC-2: rule definitions
+
+
+def test_id_defined_twice_in_one_file(tmp_path):
+    text = spec(rules=("DEMO-1", "DEMO-1"), rows=["| DEMO-1 | `app/core.py` | manual: reviewed |"])
+    assert problems_for(tmp_path, text) == ["demo.md: DEMO-1: defined again (first defined in demo.md)"]
+
+
+def test_id_defined_in_two_files_is_reported_in_the_later_file(tmp_path):
+    root = build_repo(tmp_path, {"a.md": spec(), "b.md": spec()})
+    assert check_specs.check(root) == ["b.md: DEMO-1: defined again (first defined in a.md)"]
+
+
+def test_no_behaviour_section(tmp_path):
+    problems = problems_for(tmp_path, spec(behaviour_heading="## 2. Behavior"))
+    assert problems[0] == "demo.md: -: no Behaviour section"
+
+
+def test_behaviour_section_without_rules(tmp_path):
+    text = "# Demo\n\n## Behaviour\n\n  - **DEMO-1** indented\n\n## Code map\n\n| Rule | Code | Tests |\n|---|---|---|\n"
+    assert problems_for(tmp_path, text) == ["demo.md: -: no rule defined in the Behaviour section"]
+
+
+def test_id_with_leading_zero_is_a_malformed_definition(tmp_path):
+    problems = problems_for(tmp_path, spec(rules=("DEMO-01",), rows=[]))
+    assert problems == [
+        "demo.md: -: no rule defined in the Behaviour section",
+        'demo.md: -: malformed rule definition "- **DEMO-01** Does something."',
+    ]
+
+
+@pytest.mark.parametrize(
+    "line", ["- **D-2:** Does something.", "- **DEMO-3 ** Does something.", "- **demo-3** Does something.",
+             "- **DEMO-3**: Does something.", "- **DEMO-3**", "- **Note** not a rule."],
+)
+def test_malformed_rule_definition(tmp_path, line):
+    text = spec().replace("- **DEMO-1** Does something.\n", f"- **DEMO-1** Does something.\n{line}\n")
+    assert problems_for(tmp_path, text) == [f'demo.md: -: malformed rule definition "{line}"']
+
+
+def test_second_behaviour_section(tmp_path):
+    text = spec().replace("## 7. Code map", "## 3. Behaviour\n\n- **DEMO-2** Hidden here.\n\n## 7. Code map")
+    assert problems_for(tmp_path, text) == ["demo.md: -: more than one Behaviour section"]
+
+
+def test_bold_id_outside_behaviour_is_not_a_definition(tmp_path):
+    text = spec(rows=["| DEMO-1 | `app/core.py` | manual: reviewed |", "| DEMO-9 | `app/core.py` | manual: reviewed |"])
+    text = text.replace("# Demo\n", "# Demo\n\n## Purpose\n\n- **DEMO-9** not a definition here.\n")
+    assert problems_for(tmp_path, text) == ["demo.md: DEMO-9: row for a rule not defined in this file"]
+
+
+# SPEC-3: code map table
+
+
+def test_second_code_map_section(tmp_path):
+    text = spec() + "\n## Code map\n\n| Rule | Code | Tests |\n|---|---|---|\n| DEMO-9 | `nope.py` | x |\n"
+    assert problems_for(tmp_path, text) == ["demo.md: -: more than one Code map section"]
+
+
+def test_to_be_implemented_in_a_second_code_map_section(tmp_path):
+    text = spec() + "\n## Code map\n\nThe rest is to be implemented.\n"
+    assert problems_for(tmp_path, text) == [
+        "demo.md: -: more than one Code map section",
+        'demo.md: -: Code map says "to be implemented"',
+    ]
+
+
+def test_no_code_map_section(tmp_path):
+    assert problems_for(tmp_path, spec(code_map="## 7. Code mapping\n")) == ["demo.md: -: no Code map section"]
+
+
+def test_no_table_in_code_map(tmp_path):
+    assert problems_for(tmp_path, spec(code_map="## Code map\n\nNothing yet.\n")) == [
+        "demo.md: -: no table in the Code map section"
+    ]
+
+
+def test_two_tables_in_code_map(tmp_path):
+    table = "| Rule | Code | Tests |\n|---|---|---|\n| DEMO-1 | `app/core.py` | manual: reviewed |\n"
+    assert problems_for(tmp_path, spec(code_map=f"## Code map\n\n{table}\n{table}")) == [
+        "demo.md: -: more than one table in the Code map section"
+    ]
+
+
+@pytest.mark.parametrize("header", ["| Rule | Code |", "| Rule | Location | Tests |", "| Code | Rule | Tests |"])
+def test_wrong_header(tmp_path, header):
+    code_map = f"## Code map\n\n{header}\n|---|---|---|\n| DEMO-1 | `app/core.py` | manual: reviewed |\n"
+    assert problems_for(tmp_path, spec(code_map=code_map)) == ["demo.md: -: Code map header must be | Rule | Code | Tests |"]
+
+
+def test_header_without_separator_row(tmp_path):
+    code_map = "## Code map\n\n| Rule | Code | Tests |\n| DEMO-1 | `app/core.py` | manual: reviewed |\n"
+    assert problems_for(tmp_path, spec(code_map=code_map)) == [
+        "demo.md: -: Code map header is not followed by a separator row"
+    ]
+
+
+def test_header_cells_ignore_surrounding_whitespace(tmp_path):
+    code_map = "## Code map\n\n|Rule|  Code  | Tests|\n| :--- | --- | ---: |\n| DEMO-1 | `app/core.py` | manual: reviewed |\n"
+    assert problems_for(tmp_path, spec(code_map=code_map)) == []
+
+
+def test_defined_rule_with_no_row(tmp_path):
+    assert problems_for(tmp_path, spec(rules=("DEMO-1", "DEMO-2"), rows=["| DEMO-1 | `app/core.py` | manual: x |"])) == [
+        "demo.md: DEMO-2: no Code map row"
+    ]
+
+
+def test_row_for_undefined_rule(tmp_path):
+    rows = ["| DEMO-1 | `app/core.py` | manual: x |", "| DEMO-3 | `app/core.py` | manual: x |"]
+    assert problems_for(tmp_path, spec(rows=rows)) == ["demo.md: DEMO-3: row for a rule not defined in this file"]
+
+
+def test_two_rows_for_one_rule(tmp_path):
+    rows = ["| DEMO-1 | `app/core.py` | manual: x |", "| DEMO-1 | `app/core.py` | manual: x |"]
+    assert problems_for(tmp_path, spec(rows=rows)) == ["demo.md: DEMO-1: second row for this rule"]
+
+
+@pytest.mark.parametrize("rule_cell", ["DEMO-1, DEMO-2", "DEMO-1 to DEMO-2", "DEMO-1-2", "**DEMO-1**", "DEMO-1 (core)", ""])
+def test_rule_cell_must_hold_exactly_one_id(tmp_path, rule_cell):
+    rows = [f"| {rule_cell} | `app/core.py` | manual: x |"]
+    assert problems_for(tmp_path, spec(rows=rows)) == [
+        "demo.md: DEMO-1: no Code map row",
+        f'demo.md: -: Rule cell "{rule_cell}" is not exactly one rule ID',
+    ]
+
+
+def test_row_with_wrong_cell_count(tmp_path):
+    assert problems_for(tmp_path, spec(rows=["| DEMO-1 | `app/core.py` |"])) == ["demo.md: DEMO-1: row has 2 cells, not 3"]
+
+
+# SPEC-4: Code cell
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "`app/core.py`",
+        "`app`",
+        "`app/`",
+        "`app/core.py:helper`",
+        "`app/core.py:helper()`",
+        "`app/core.py:#helper`",
+        "`app/core.py:Settings._validate`",
+        "`app/core.py`, `app/core.py:helper`; `app`",
+        "`app/core.py` (`not/a/path.py:nothing`, (nested) note)",
+        "`infra/main.tf:variable.region`",
+        "`infra/main.tf:output.nat_ip`",
+        "`infra/main.tf:module.net`",
+        "`infra/main.tf:data.azurerm_resource_group.main`",
+        "`infra/main.tf:locals.tags`",
+        "`infra/main.tf:locals.settings`",
+        "`infra/main.tf:locals.after_nested`",
+        "`infra/main.tf:terraform.required_version`",
+        "`infra/main.tf:provider.purge_soft_delete_on_destroy`",
+        "`infra/main.tf:azurerm_key_vault.main`",
+        "`infra/main.tf:azurerm_key_vault.main.purge_protection_enabled`",
+    ],
+)
+def test_valid_code_refs(tmp_path, code):
+    assert row_problems(tmp_path, code=code) == []
+
+
+@pytest.mark.parametrize(
+    "code, problem",
+    [
+        ("`app/missing.py`", "`app/missing.py`: no such path (relative to the repo root, with / and exact case)"),
+        ("`App/core.py`", "`App/core.py`: no such path (relative to the repo root, with / and exact case)"),
+        ("`app/Core.py:helper`", "`app/Core.py:helper`: no such path (relative to the repo root, with / and exact case)"),
+        ("`app\\core.py`", "`app\\core.py`: no such path (relative to the repo root, with / and exact case)"),
+        ("`/app/core.py`", "`/app/core.py`: no such path (relative to the repo root, with / and exact case)"),
+        ("`app/core.py/`", "`app/core.py/`: no such path (relative to the repo root, with / and exact case)"),
+        ("``", "``: no such path (relative to the repo root, with / and exact case)"),
+        ("`app/*.py`", "`app/*.py`: path has a wildcard"),
+        ("`app/core?.py`", "`app/core?.py`: path has a wildcard"),
+        ("`app/core.py:12`", "`app/core.py:12`: symbol is a line number or range"),
+        ("`app/core.py:12-14`", "`app/core.py:12-14`: symbol is a line number or range"),
+        ("`app/core.py:missing_function`", "`app/core.py:missing_function`: symbol not found"),
+        ("`app/core.py:help`", "`app/core.py:help`: symbol not found"),
+        ("`app/core.py:Settings.`", "`app/core.py:Settings.`: symbol not found"),
+        ("`app:helper`", "`app:helper`: symbol given for a directory"),
+        ("`infra/main.tf:variable.nope`", "`infra/main.tf:variable.nope`: symbol not found"),
+        ("`infra/main.tf:output.nope`", "`infra/main.tf:output.nope`: symbol not found"),
+        ("`infra/main.tf:module.nope`", "`infra/main.tf:module.nope`: symbol not found"),
+        ("`infra/main.tf:data.azurerm_resource_group.nope`", "`infra/main.tf:data.azurerm_resource_group.nope`: symbol not found"),
+        ("`infra/main.tf:data.azurerm_key_vault.main`", "`infra/main.tf:data.azurerm_key_vault.main`: symbol not found"),
+        ("`infra/main.tf:locals.nope`", "`infra/main.tf:locals.nope`: symbol not found"),
+        ("`infra/main.tf:locals.name`", "`infra/main.tf:locals.name`: symbol not found"),
+        ("`infra/main.tf:locals.required_version`", "`infra/main.tf:locals.required_version`: symbol not found"),
+        ("`infra/main.tf:locals.inner`", "`infra/main.tf:locals.inner`: symbol not found"),
+        ("`infra/main.tf:terraform.nope`", "`infra/main.tf:terraform.nope`: symbol not found"),
+        ("`infra/main.tf:provider.nope`", "`infra/main.tf:provider.nope`: symbol not found"),
+        ("`infra/main.tf:azurerm_key_vault.nope`", "`infra/main.tf:azurerm_key_vault.nope`: symbol not found"),
+        ("`infra/main.tf:azurerm_resource_group.main`", "`infra/main.tf:azurerm_resource_group.main`: symbol not found"),
+        ("`infra/main.tf:variable.region_name`", "`infra/main.tf:variable.region_name`: symbol not found"),
+        ("`infra/main.tf:required_version`", "`infra/main.tf:required_version`: not a Terraform address"),
+        ("`infra/main.tf:data.azurerm_resource_group`", "`infra/main.tf:data.azurerm_resource_group`: not a Terraform address"),
+        ("`infra/main.tf:variable`", "`infra/main.tf:variable`: not a Terraform address"),
+    ],
+)
+def test_invalid_code_refs(tmp_path, code, problem):
+    assert row_problems(tmp_path, code=code) == [f"demo.md: DEMO-1: {problem}"]
+
+
+@pytest.mark.parametrize(
+    "code, leftover",
+    [
+        ("`app/core.py` and more", "and more"),
+        ("`app/core.py` - note", "- note"),
+        ("`app/core.py` (unclosed note", "("),
+        ("`app/core.py` note)", "note)"),
+    ],
+)
+def test_code_cell_text_outside_parentheses(tmp_path, code, leftover):
+    assert row_problems(tmp_path, code=code) == [
+        f'demo.md: DEMO-1: Code cell has text outside backticks and parentheses: "{leftover}"'
+    ]
+
+
+def test_code_cell_with_an_unbackticked_path(tmp_path):
+    assert row_problems(tmp_path, code="app/core.py") == [
+        'demo.md: DEMO-1: Code cell has text outside backticks and parentheses: "app/core.py"',
+        "demo.md: DEMO-1: Code cell has no ref",
+    ]
+
+
+@pytest.mark.parametrize("code", ["", "(only a note with `app/core.py`)", " , ; "])
+def test_code_cell_without_ref(tmp_path, code):
+    assert row_problems(tmp_path, code=code) == ["demo.md: DEMO-1: Code cell has no ref"]
+
+
+# SPEC-5: Tests cell
+
+
+@pytest.mark.parametrize(
+    "tests",
+    [
+        "manual: checked by plan review",
+        " manual:reviewed",
+        "`tests/test_core.py::test_helper`",
+        "`tests/test_core.py::test_async_top`",
+        "`tests/test_core.py::TestGroup::test_async_helper`",
+        "`tests/test_core.py::TestGroup::test_async_helper[case-1]`",
+        "`tests/test_core.py::test_helper[case-1]`",
+        "`tests/test_core.py::test_helper`, `tests/test_core.py::test_async_top` (both)",
+    ],
+)
+def test_valid_tests_cells(tmp_path, tests):
+    assert row_problems(tmp_path, tests=tests) == []
+
+
+@pytest.mark.parametrize("tests", ["manual:", "manual:   ", " manual: "])
+def test_manual_without_reason(tmp_path, tests):
+    assert row_problems(tmp_path, tests=tests) == ["demo.md: DEMO-1: Tests cell says manual: with no reason"]
+
+
+@pytest.mark.parametrize(
+    "tests, problem",
+    [
+        ("`tests/test_core.py`", "`tests/test_core.py`: not of the form tests/<file>.py::<test_name> or tests/<file>.py::<TestClass>::<test_name>"),
+        ("`app/core.py::helper`", "`app/core.py::helper`: not of the form tests/<file>.py::<test_name> or tests/<file>.py::<TestClass>::<test_name>"),
+        ("`tests/test_core.py::A::B::test_c`", "`tests/test_core.py::A::B::test_c`: not of the form tests/<file>.py::<test_name> or tests/<file>.py::<TestClass>::<test_name>"),
+        ("`tests/test_core.py::helper_for_tests`", "`tests/test_core.py::helper_for_tests`: no such test function"),
+        ("`tests/test_core.py::test_nested`", "`tests/test_core.py::test_nested`: no such test function"),
+        ("`tests/test_core.py::test_in_string`", "`tests/test_core.py::test_in_string`: no such test function"),
+        ("`tests/test_core.py::test_async_helper`", "`tests/test_core.py::test_async_helper`: no such test function"),
+        ("`tests/test_core.py::TestGroup::helper_method`",
+         "`tests/test_core.py::TestGroup::helper_method`: no such test function"),
+        ("`tests/test_core.py::TestGroup::test_helper`", "`tests/test_core.py::TestGroup::test_helper`: no such test function"),
+        ("`tests/test_core.py::Group::test_in_plain_class`",
+         "`tests/test_core.py::Group::test_in_plain_class`: no such test class"),
+        ("`tests/test_core.py::TestMissing::test_helper`",
+         "`tests/test_core.py::TestMissing::test_helper`: no such test class"),
+        ("`tests/test_missing.py::test_helper`", "`tests/test_missing.py::test_helper`: no such test file"),
+        ("`tests/Test_core.py::test_helper`", "`tests/Test_core.py::test_helper`: no such test file"),
+        ("`tests/test_core.py::test_nope`", "`tests/test_core.py::test_nope`: no such test function"),
+        ("`tests/test_core.py::test_help`", "`tests/test_core.py::test_help`: no such test function"),
+        ("`tests/test_core.py::TestGroup`", "`tests/test_core.py::TestGroup`: no such test function"),
+    ],
+)
+def test_invalid_test_refs(tmp_path, tests, problem):
+    assert row_problems(tmp_path, tests=tests) == [f"demo.md: DEMO-1: {problem}"]
+
+
+def test_test_file_that_does_not_parse(tmp_path):
+    root = build_repo(tmp_path, {"demo.md": spec(rows=["| DEMO-1 | `app` | `tests/test_broken.py::test_x` |"])})
+    (root / "tests" / "test_broken.py").write_text("def test_x(:\n    pass\n", encoding="utf-8")
+    assert check_specs.check(root) == ["demo.md: DEMO-1: `tests/test_broken.py::test_x`: test file doesn't parse"]
+
+
+def test_tests_cell_empty(tmp_path):
+    assert row_problems(tmp_path, tests="") == ["demo.md: DEMO-1: Tests cell has no test ref and no manual: reason"]
+
+
+def test_tests_cell_text_outside_backticks(tmp_path):
+    assert row_problems(tmp_path, tests="`tests/test_core.py::test_helper` manual: also") == [
+        'demo.md: DEMO-1: Tests cell has text outside backticks and parentheses: "manual: also"'
+    ]
+
+
+# SPEC-6: "to be implemented"
+
+
+@pytest.mark.parametrize("code", ["`app/core.py` (to be implemented)", "`app/core.py` (To Be Implemented)"])
+def test_to_be_implemented_in_a_row(tmp_path, code):
+    assert row_problems(tmp_path, code=code) == ['demo.md: DEMO-1: Code map says "to be implemented"']
+
+
+def test_to_be_implemented_outside_the_table(tmp_path):
+    text = spec() + "\nThe UI part is to be implemented.\n"
+    assert problems_for(tmp_path, text) == ['demo.md: -: Code map says "to be implemented"']
+
+
+def test_to_be_implemented_outside_the_code_map_is_allowed(tmp_path):
+    text = spec().replace("# Demo\n", "# Demo\n\n## Purpose\n\nThe check is to be implemented.\n")
+    assert problems_for(tmp_path, text) == []
+
+
+# SPEC-1 and SPEC-8: --staged
+
+
+def test_staged_checks_the_index_not_the_working_tree(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    build_repo(root)
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "add", "docs", "infra", "tests"], cwd=root, check=True)
+    temp_dir = tmp_path / "temp"
+    temp_dir.mkdir()
+    environment = {**os.environ, "TMP": str(temp_dir), "TEMP": str(temp_dir), "TMPDIR": str(temp_dir)}
+    command = [sys.executable, str(SCRIPT)]
+
+    working_tree = subprocess.run(command, cwd=root, capture_output=True, text=True, env=environment)
+    staged = subprocess.run(command + ["--staged"], cwd=root, capture_output=True, text=True, env=environment)
+
+    assert (working_tree.returncode, working_tree.stdout) == (0, "")
+    missing = "no such path (relative to the repo root, with / and exact case)"
+    assert staged.returncode == 1
+    assert staged.stdout.splitlines() == [
+        f"demo.md: DEMO-1: `app/core.py:helper()`: {missing}",
+        f"demo.md: DEMO-1: `app/core.py:Settings._validate`: {missing}",
+        f"demo.md: DEMO-2: `app`: {missing}",
+    ]
+    assert list(temp_dir.iterdir()) == []
+
+
+# SPEC-7: order
+
+
+def test_problems_come_in_file_name_order_then_file_order(tmp_path):
+    broken = spec(rules=("DEMO-1", "DEMO-2"), rows=["| DEMO-2 | `app/nope.py` | manual: x |", "| DEMO-3 | `app` | manual: x |"])
+    root = build_repo(tmp_path, {"b.md": broken, "a.md": spec(rules=("ALPHA-1",), rows=[])})
+    assert check_specs.check(root) == [
+        "a.md: ALPHA-1: no Code map row",
+        "b.md: DEMO-1: no Code map row",
+        "b.md: DEMO-2: `app/nope.py`: no such path (relative to the repo root, with / and exact case)",
+        "b.md: DEMO-3: row for a rule not defined in this file",
+    ]
+

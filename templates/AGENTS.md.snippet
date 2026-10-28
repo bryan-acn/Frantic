@@ -1,0 +1,18 @@
+## Working conventions
+
+### Code
+
+- No code without a spec: don't write code for behaviour that no rule in `docs/specs/` describes. Add or change the rule first (a separate spec writer, not the implementer). Refactors, typos and test-only changes are exempt.
+- Minimal changes, no speculative abstractions.
+- Follow YAGNI for features, resources and abstractions: build only what the current step needs. YAGNI never covers testing, security, reliability or the scale the project actually needs; don't skip those.
+- Comments only for a non-obvious *why*.
+- A regression test for each fix, checked to fail without the fix.
+- Before reporting a fix, grep for every other instance of the pattern and fix those too.
+- Tests: `<your test command>`; one file: `<your single-file test command>`.
+- Checks to run before handing work back: `<lint / format / spec check commands>`.
+
+### Reviews
+
+- Before handing back code changes, run `code-review` at `high`. Add `security-review` when auth, input handling, secrets, security headers, rate limits or error bodies changed (add your project's other security-sensitive areas here).
+<!-- Optional: keep the next line if helpers can't work in a fresh checkout (e.g. they need an untracked virtualenv or node_modules). -->
+- Don't use `isolation: "worktree"` for helpers here: worktrees branch from the default branch and don't have `<untracked setup, e.g. .venv>`.

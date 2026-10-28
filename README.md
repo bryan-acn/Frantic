@@ -1,0 +1,372 @@
+# Frantic
+
+The orchestrator is a frantic person who keeps churning tasks, never stopping, on and on and on.
+
+Frantic is a way of working with Claude Code, packaged as a Claude Code plugin: a session-start hook, three helper agents, two skills, plus optional spec templates, AGENTS.md rules and a spec checker that together keep the main conversation free while background helpers do the work, spec first, and hand back reviewed changes.
+
+License: TBD.
+
+## The workflow
+
+1. **One main thread that never blocks.** The main conversation only talks to you and dispatches. Anything longer than a few quick reads goes to a background helper; Claude says in one line who is doing what and ends its turn, so you can add to or correct the instruction while work runs.
+2. **Spec first.** Behaviour is written down as numbered, testable rules in `docs/specs/<area>.md` by a separate spec-writer helper before any code. Changes you'd notice wait for your yes on the rule diff. No code for behaviour no rule describes.
+3. **One owner per file.** Work is split by context; every file has exactly one helper that may edit it, and parts that share a file run in sequence.
+4. **Frozen-tree review.** When every part has reported, the tree is frozen and committed locally on the feature branch, the full test suite runs, and a review helper runs `/code-review` (plus `/security-review` where it matters) and checks the code against the spec rule by rule.
+5. **A pending-decisions list.** Everything waiting on you goes in one file, so asks don't get lost in scrollback while several helpers run. "task list" shows it.
+6. **An end-of-day handoff.** "I'm off for the day" writes a short handoff outside the repo; the next session reads it first, checks it against git, and carries on.
+
+## The pieces
+
+| Piece | Path | Implements |
+| --- | --- | --- |
+| Plugin manifest and marketplace | `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` | Install from this repo's git URL |
+| Session-start hook | `hooks/hooks.json`, `hooks/session-start.md` | Step 1 in every session, the routing line to the skill, reading the handoff at session start, the pending-decisions file |
+| Helper agents | `agents/spec-writer.md`, `agents/implementer.md`, `agents/reviewer.md` | The fixed rules of each role: shared tree, readable names, YAGNI, no commit unless authorised, stop on a denied call, report format; the spec format for the writer; the review checks for the reviewer |
+| `frantic` skill | `skills/frantic/` | Steps 1-4 and 6 for a coding task: ledger, spec writer, approval gate, split, spawning the agents, freeze, review, report, handoff |
+| `task-list` skill | `skills/task-list/` | Step 5: shows the pending-decisions file as a numbered list and applies your answers |
+| User-level rules (fallback) | `templates/CLAUDE.md.snippet` | The hook's text, for people who don't install the plugin or whose plugin hooks are blocked |
+| Project-level rules | `templates/AGENTS.md.snippet` | Step 2 and the review rules as project conventions every helper loads |
+| Spec templates | `templates/docs/specs/` | The spec format, with a worked example area |
+| Spec checker | `tools/check_specs.py`, `tools/test_check_specs.py` | Keeps every spec's code map pointing at real code and tests |
+
+The plugin works without the optional pieces, but each one closes a gap: without the AGENTS.md lines nothing tells helpers working outside the skill to go spec first; without the checker a code map drifts silently.
+
+## How the pieces fit
+
+- **The hook is the always-on policy and router.** On every session start (new, resumed, after `/clear` or compaction) it prints `hooks/session-start.md`, which Claude Code adds to the main conversation's context: keep the main thread free, delegate to background helpers, never sleep or poll, read only conclusions, relay short summaries, read the handoff, keep the pending-decisions file. It's small, so every session can afford it. Helpers shouldn't get it: SessionStart is a session event and subagents have their own SubagentStart event (not stated outright in the docs; verify for your version). Managed settings can block plugin hooks; see [In an organisation with managed settings](#in-an-organisation-with-managed-settings).
+- **The routing line connects it to the skill.** The hook text says: "Before spawning any helper that edits files, invoke the skill `frantic:frantic` (plugin) or `frantic` (installed by hand) unless it's already loaded this session." Without it the skill rarely triggers on its own: a delegation rule is already satisfied by plain Agent calls, so Claude never gets to matching the skill's description, and the procedure isn't in context.
+- **The agents are the roles.** `frantic:spec-writer`, `frantic:implementer` and `frantic:reviewer` carry each role's fixed rules in their definitions, so the main thread's brief carries only the task: goal, rule IDs, files, budget. A plugin agent's definition body becomes its system prompt, and it still loads your CLAUDE.md files.
+- **The skill is the on-demand procedure.** The ledger, spec writer, approval gate, ownership map, spawns, freeze, review and handoff steps are long, so they load only when needed, which keeps every other session's context small.
+- **Templates and tools are optional project pieces.** The AGENTS.md snippet, spec templates and spec checker go into a repo by hand; the plugin doesn't install them.
+- **To force it,** type `/frantic:frantic` followed by the task (`/frantic` if you installed the skill by hand).
+- **Routing is reliable, not mechanical.** The hook guarantees the routing line is in context; whether Claude follows it depends on the model, which it usually does. If a session delegates without the skill, type `/frantic:frantic` or remind Claude of the rule.
+
+## When it's worth it
+
+- Tasks with two or more parts touching separate files (route plus UI plus tests, a migration plus its callers).
+- Longer work where you want to keep talking to Claude while it runs.
+- Projects where you want behaviour written down as testable rules that a later reader can check.
+
+### When it isn't
+
+- Small tasks. A one-line fix still costs a spec writer (unless behaviour doesn't change), an implementer and a reviewer, each with its own context window. Ask Claude directly instead, or disable the plugin (`claude plugin disable frantic@frantic`) so small work isn't delegated.
+- Tight token budgets. Frantic deliberately trades tokens for wall-clock time and a small main context. Each helper loads your CLAUDE.md files and re-reads the code it needs, so a run spends several times the tokens of doing the same work in the main thread.
+- Repos without git. The baseline, rollback and review steps all rely on git.
+
+## Prerequisites
+
+- Claude Code, a recent version. Several features below have minimum versions; compare `claude --version` with the table.
+- A git repo, and a feature branch for each task. The skill commits the frozen tree locally before review (see "Known limitations").
+- For the session-start hook: `cat` on your shell path. On macOS and Linux Claude Code runs hook commands with `sh`; on Windows with Git Bash, or PowerShell (where `cat` is an alias for `Get-Content`) when Git Bash isn't installed. No Python or Node needed.
+- On Windows, Git Bash if you want the skill to use the Monitor tool (the docs say Monitor is only available on Windows when Git Bash is installed).
+- For the spec checker: Python 3.9 or later (standard library only); pytest to run its tests.
+- A project CLAUDE.md (or AGENTS.md) that lists your test commands (including how to run one test file), the lint/format checks to run before handing work back, and any invariants or security rules that must not be weakened. Helpers load CLAUDE.md automatically, so these apply to every helper without being repeated in each brief.
+
+### Claude Code features it relies on
+
+Checked against the docs at https://code.claude.com/docs in October 2026. Where a minimum version is given, it is the one the docs state.
+
+| Feature | Used for | Status |
+| --- | --- | --- |
+| Plugins: `.claude-plugin/plugin.json`, default `skills/`, `agents/`, `hooks/hooks.json` folders | Packaging | Confirmed (plugin manifest reference, plugin components). The minimum version for plugins as a whole isn't stated there; verify for your version |
+| Marketplace from a git URL on any host, plugin source `"./"` | Installing from this repo | Confirmed (marketplace reference, install plugins). URLs containing `/_git/` (Azure DevOps) or ending in `.git` are read as git sources. Private repos need a git credential helper; Claude Code never prompts |
+| `claude plugin install <name> --marketplace <source>` | One-command install | Confirmed, v2.1.292+ |
+| SessionStart hook, plain stdout added to Claude's context | The always-on rules | Confirmed (hooks reference). Output is capped at 10,000 characters; the rules are well under |
+| Hook shell: `sh`, Git Bash, or PowerShell without Git Bash; `${CLAUDE_PLUGIN_ROOT}` | Running `cat` on the rules file | Confirmed (hooks reference, plugin manifest reference). That PowerShell's `cat` alias reads the file isn't stated in the Claude Code docs; it's standard PowerShell, but verify on a Windows machine without Git Bash |
+| Plugin namespacing: skills `/<plugin>:<skill>`, agents `<plugin>:<name>` | `frantic:frantic`, `frantic:task-list`, `frantic:implementer` and so on | Confirmed (skills, plugin components). Whether the bare `/frantic` also resolves to a plugin skill isn't stated; this kit always uses the full name |
+| Agent frontmatter `name`, `description`, `effort`, `background` in plugin agents | The three agents; `effort: high` on the reviewer; `background: true` on all three | Confirmed (sub-agents, plugin components). Plugin agents ignore `permissionMode`, `hooks` and `mcpServers`; this kit sets none |
+| Agent tool, built-in `Explore` agent | Scouting. Subagents spawned from the main conversation start in the background by default. Explore starts without your CLAUDE.md and can't be resumed. | Confirmed (sub-agents page) |
+| Per-call `effort` on the Agent tool | `low` for lookups and small spec changes; it overrides the agent's `effort` field | Confirmed, v2.1.292+ |
+| SendMessage | Resuming a helper by agent ID with a correction or follow-up | Confirmed |
+| TaskStop | Stopping a stuck helper | Confirmed |
+| ListAgents | One of the "is it stuck?" checks | Exists, but the docs tie it to cross-session messaging; it may not be available in your session. Verify for your version |
+| Monitor | Waiting for CI or deploys without polling | Confirmed. Each watch has a deadline (5 min default, 30 max). Windows needs Git Bash |
+| Background shell commands | Running the full test suite | Confirmed |
+| `/tasks` | Seeing running helpers and shells (terminal and VS Code) | Confirmed |
+| VS Code agent map | Clicking the "N agents" count in the prompt box | Confirmed, v2.1.269+ (`/tasks` in VS Code v2.1.277+) |
+| `/btw` | Side questions that don't interrupt the turn | Confirmed |
+| Ctrl+Enter | Sending queued messages now instead of waiting | Confirmed, v2.1.275+. In terminals that don't report extended keys, use Ctrl+X Ctrl+S |
+| `${CLAUDE_SESSION_ID}`, `${CLAUDE_SKILL_DIR}` | Ledger file name; path to `reference.md` | Confirmed (skills page, string substitutions; `${CLAUDE_SKILL_DIR}` is the skill's own folder in a plugin too) |
+| Skill discovery and frontmatter | `name` and `description` in SKILL.md | Confirmed. Only `description` is recommended; `name` defaults to the folder name |
+| `/code-review` | Review step | Confirmed as a bundled skill |
+| `/security-review` | Review step for security-sensitive changes | Confirmed as a built-in command Claude can reach through the Skill tool. The skill assumes it reviews commits, not uncommitted changes; verify for your version |
+| `/rewind` | Not used for rollback | Confirmed: the docs say rewind usually doesn't restore subagent edits, so the skill uses git as the rollback |
+
+Facts in `skills/frantic/reference.md` (worktree settings, `CLAUDE_CODE_EFFORT_LEVEL` overriding per-call effort, agent teams) come from the docs as of 2026-10 and weren't all re-checked for this README. Verify for your version.
+
+## Sharing it
+
+There is nothing to publish. This repo is its own marketplace: `.claude-plugin/marketplace.json` lists the plugin, so anyone who can clone the repo can install from it. Anthropic's public directory is only for plugins offered to everyone.
+
+- **To share:** push the repo and send colleagues the clone URL and the install commands below. For a host other than GitHub, send the full `https://` URL, because `owner/repo` shorthand always means github.com.
+- **Private repos:** Claude Code runs `git` with prompts turned off, so it only works if a credential is already stored on the machine. If `marketplace add` fails with an authentication error, run `git clone <repo-url>` once in a terminal so your credential helper stores a sign-in, then try again.
+- **Everyone who works in one repo:** run `claude plugin marketplace add <repo-url> --scope project` in that repo once and commit the `.claude/settings.json` it writes. Claude Code then registers the marketplace for each teammate who trusts the folder. Each teammate still installs the plugin themselves.
+- **Trying it without installing:** `claude --plugin-dir <path-to-clone>` loads the plugin for that one session only.
+- **Releasing a change:** bump `version` in `.claude-plugin/plugin.json` and push. Users on the old version don't get new commits until the version changes.
+
+Sources: [Create a marketplace](https://code.claude.com/docs/en/plugin-marketplaces), [Host and maintain a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace.md).
+
+## Install
+
+If your organisation deploys managed settings, read [In an organisation with managed settings](#in-an-organisation-with-managed-settings) first: the plugin's hook or its marketplace may be blocked.
+
+### As a plugin (recommended)
+
+From your shell (Claude Code v2.1.292 or later for the one-command form):
+
+```sh
+claude plugin install frantic --marketplace <repo-url>
+```
+
+Or in two steps, from your shell or as `/plugin ...` inside a session:
+
+```sh
+claude plugin marketplace add <repo-url>
+claude plugin install frantic@frantic
+```
+
+`<repo-url>` is this repo's full clone URL with `https://` (or `git@host:path` for SSH); on GitHub, `owner/repo` also works. A private repo clones with the git credentials already on your machine (a credential helper for HTTPS, or an SSH key that needs no passphrase prompt); Claude Code doesn't prompt for them. The install defaults to user scope (every project); pass `--scope project` to enable it for a repo's collaborators.
+
+The plugin pins `version` in `plugin.json`, so users stay on that version until it changes: bump it with every change you publish. Auto-update is off by default for marketplaces like this one; users run `claude plugin update frantic@frantic` or turn auto-update on in `/plugin`.
+
+Then:
+
+1. Create `~/.claude/pending-decisions.md` with one line, `# Pending decisions` (the task-list skill also creates it when missing). To use another path, name it in your `~/.claude/CLAUDE.md`; the rules and both skills defer to that.
+2. If you use a dashboard that reads the pending-decisions file, add the last line of `templates/CLAUDE.md.snippet` to your `~/.claude/CLAUDE.md` with your watcher command.
+3. Optional, per repo: the AGENTS.md rules, spec templates and spec checker (steps 4-6 below).
+
+Plugin installs from your shell load in the next session, or after `/reload-plugins`. Type `/` and look for `frantic:frantic` and `frantic:task-list`; `claude plugin details frantic` lists the skills, agents and hook.
+
+### By hand (fallback)
+
+Get the files:
+
+```sh
+git clone <repo-url> frantic
+```
+
+The commands below assume you run them from the folder that contains the clone. `~` is your home folder (`$HOME` in PowerShell). By hand, the names lose the plugin prefix: the skill is `/frantic`, the agents `spec-writer`, `implementer` and `reviewer` (the skill falls back to those names).
+
+#### 1. The skills and agents
+
+Before copying, check whether `~/.claude/skills/frantic`, `~/.claude/skills/task-list` or `~/.claude/agents/{spec-writer,implementer,reviewer}.md` already exist. The commands below may overwrite them without asking. Leave out any you want to keep and compare them by hand; the generic agent names (`implementer`, `reviewer`) may clash with agents you already have.
+
+User level (all your projects), macOS / Linux:
+
+```sh
+mkdir -p ~/.claude/skills ~/.claude/agents
+cp -R frantic/skills/frantic frantic/skills/task-list ~/.claude/skills/
+cp frantic/agents/*.md ~/.claude/agents/
+```
+
+User level, Windows (PowerShell):
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.claude\skills", "$HOME\.claude\agents" | Out-Null
+Copy-Item -Recurse frantic\skills\frantic, frantic\skills\task-list "$HOME\.claude\skills\"
+Copy-Item frantic\agents\*.md "$HOME\.claude\agents\"
+```
+
+Project level (one repo, shared with everyone who clones it): copy the same folders into `<repo>/.claude/skills/` and `<repo>/.claude/agents/` instead, and commit them.
+
+#### 2. The user-level rules (required by hand)
+
+Read `templates/CLAUDE.md.snippet`, then append it to `~/.claude/CLAUDE.md` (create the file if missing). It's the plugin hook's text for people without the plugin, and it holds the routing line that makes Claude load the skill, so don't skip it. Delete the last line and the comment above it unless you use a dashboard that reads the pending-decisions file. Unlike the hook, CLAUDE.md also loads into every helper, so helpers see the main-thread rules too.
+
+On Windows PowerShell 5.1, don't append with `Add-Content` or `Set-Content` without checking the encoding; they can write the system code page. Pasting in an editor is the safe route.
+
+#### 3. The pending-decisions file
+
+Create `~/.claude/pending-decisions.md` with one line, `# Pending decisions`. To use another path, change it in your CLAUDE.md; both skills read the path from there.
+
+#### 4. The project-level rules (per repo)
+
+Copy `templates/AGENTS.md.snippet` into the repo's `AGENTS.md` or `CLAUDE.md` and fill in the placeholders (`<your test command>` and so on). If you use `AGENTS.md`, put `@AGENTS.md` on a line in `CLAUDE.md` so Claude Code imports it (whether your version also reads `AGENTS.md` without the import isn't checked here; verify for your version).
+
+#### 5. The spec templates (per repo)
+
+Copy `templates/docs/specs/README.md` to `<repo>/docs/specs/README.md`. Use `example-area.md` as a model for your first spec, then delete it; its code map points at files your repo doesn't have, so the checker would flag it. You don't need to write specs up front: the spec writer backfills a spec from the code the first time a task touches an area that has none.
+
+#### 6. The spec checker (optional, per repo)
+
+```sh
+mkdir -p <repo>/scripts <repo>/tests
+cp frantic/tools/check_specs.py <repo>/scripts/
+cp frantic/tools/test_check_specs.py <repo>/tests/
+```
+
+`test_check_specs.py` looks for the checker next to itself, so after copying change its `SCRIPT` line to `SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "check_specs.py"`. Then add the pre-commit hook and the drift test under "Spec checker" below.
+
+#### 7. Check it loaded
+
+The docs say Claude Code picks up added or edited skills under `~/.claude/skills/` or `.claude/skills/` within the current session, but a top-level skills directory created after startup needs `/reload-skills`. CLAUDE.md changes apply from the next session. Start a new session, type `/` and look for `frantic` and `task-list`.
+
+## In an organisation with managed settings
+
+Managed settings, which an admin deploys and you can't override, can stop parts of the plugin from working:
+
+- **Plugin hooks may be blocked.** With `allowManagedHooksOnly` set, Claude Code skips user, project, local and plugin hooks; the only exception is hooks from plugins force-enabled in managed `enabledPlugins` ([hooks reference, "Hook locations"](https://code.claude.com/docs/en/hooks#hook-locations)). The SessionStart hook then never runs, so sessions get neither the main-thread rules nor the routing line. The plugin's skills and agents still load.
+- **Marketplace sources may be restricted.** `strictKnownMarketplaces` is an allowlist of the marketplace sources users can add and install from ([settings reference](https://code.claude.com/docs/en/settings-reference#strictknownmarketplaces)), so adding this repo as a marketplace can fail.
+
+How to tell:
+
+- `claude plugin marketplace add` or `claude plugin install` fails with "Marketplace source '...' is blocked by enterprise policy. Allowed sources: ...".
+- The plugin is loaded (installed, or for one session with `claude --plugin-dir <path>`, which still loads its skills and agents under that policy) but sessions follow none of the Frantic rules. To confirm, start a session with `claude --debug-file <path>` (it turns on debug logging) and look in that file for "Skipping plugin hooks - allowManagedHooksOnly is enabled and no managed plugins".
+
+What to do:
+
+- **Install by hand** (no admin needed). Copy the skills to `~/.claude/skills` and the agents to `~/.claude/agents`, and add `templates/CLAUDE.md.snippet` to `~/.claude/CLAUDE.md` (steps 1 and 2 under "By hand", then the rest of that list). `~/.claude/CLAUDE.md` then carries the always-on rules and the routing line in place of the hook. If the plugin is also installed, disable it (`claude plugin disable frantic@frantic`) so each skill and agent loads under one name.
+- **Or ask an admin** to add this repo to the allowed marketplace sources (`strictKnownMarketplaces`) and force-enable `frantic@frantic` in managed `enabledPlugins`. Force-enabled plugins are exempt from `allowManagedHooksOnly`, so the hook runs too. (The docs exclude plugins with a `command` source from that exemption; this plugin's source is `"./"` in a git marketplace, not a `command` source.)
+
+## The pieces in detail
+
+### The frantic skill
+
+**Triggers.** In practice it loads through the routing line (see "How the pieces fit") or when you type `/frantic:frantic`. Its description also matches when you ask it to orchestrate, delegate or parallelise work, or give it a task with two or more parts touching separate files (e.g. "add the API route, the UI form and tests"). It also triggers when you say you're off for the day, signing off or wrapping up, to write the handoff. To invoke it explicitly, type `/frantic:frantic` followed by the task.
+
+**A run, step by step.** Example: "Add a `--dry-run` flag to the `sync` command that prints what would change, and show it on the web status page."
+
+1. **Main thread.** Claude creates a ledger file in the session scratchpad with the git baseline (`git status --short` and a `git stash create` hash, which doesn't touch your tree or stash list), then tells you in one line what it's dispatching and ends the turn. You can keep typing; it re-reads your latest messages before spawning editing helpers.
+2. **Spec writer.** One background `frantic:spec-writer` reads the code and updates `docs/specs/sync.md` (and, say, `docs/specs/web-status.md`) with new or changed numbered rules. It edits no code. If an area has no spec yet, it backfills one from the code first and lists anything that looks like a bug as an open question.
+3. **Approval gate.** Because this is a new feature, Claude shows you the rule diff (each rule ID with one line) and the open questions, and waits for your yes. The gate also goes in the pending-decisions file. Bug fixes that restore an existing rule, refactors, typos and test-only changes skip the gate.
+4. **Split.** Claude lists the parts and the files each edits. The CLI flag and the status page don't need each other's output, so they get separate helpers; a shared file (a changelog, a lockfile) gets exactly one owner.
+5. **Background helpers.** All `frantic:implementer` helpers start in one message. Each brief has only the task: the goal, the spec rule IDs (the acceptance criteria), the files it may edit and a time budget. The agent definition adds the fixed rules: readable names, YAGNI, "no commit, push, stash, checkout or repo-wide formatters" and a report in under ~300 words.
+6. **While they run.** Corrections go to the right helper with SendMessage. A helper past its budget gets a permission-prompt check, then a status ping, then TaskStop and a narrower respawn. Progress is visible in `/tasks` (or the VS Code agent map).
+7. **Integrate and freeze.** Claude checks `git diff --stat` against the ownership map, runs your lint/format checks, and resumes the spec writer to fill in the code map. The tree is now frozen. If the repo has a spec checker it runs it. It then commits locally on the feature branch so `/security-review` has commits to read.
+8. **Review.** In parallel: your full test suite as a background command, and one `frantic:reviewer` (its definition sets `high` effort) that runs `/code-review` (plus `/security-review` if security-sensitive code changed), checks the code against the spec rule by rule, and triages each finding. Real findings go back to the owning helper with a regression test; findings that contradict your decisions are pushed back. At most one re-review.
+9. **Report.** What changed, which files and rule IDs, test summary lines, review findings and how each was handled, and what still waits on you. No push, PR or merge unless you ask.
+10. **End of day.** Say "I'm off for the day". Claude checks on running helpers, stops the rest after checking for partial edits, and writes `~/.claude/handoffs/<project folder name>.md` (outside the repo, under ~60 lines, no secrets): branch, status, what's done, what's in progress, next steps, decisions and gotchas. The next session reads it first (the hook's rule), checks its claims against git, and renames it with the date so it isn't read twice.
+
+`skills/frantic/reference.md` covers worktrees, scale-out and limits; the skill reads it only when one comes up.
+
+### The agents
+
+- **`frantic:spec-writer`** owns only `docs/specs/*.md` and edits no code. Its definition holds the spec location and format, backfilling, code-map fill-in, and the report (rules added or changed, open questions).
+- **`frantic:implementer`** implements one part, and also does integration fix-ups. Its definition holds the spec-as-acceptance-criteria rule, readable names, YAGNI, file ownership, progress notes, shared-tree and test-state rules, and the report format.
+- **`frantic:reviewer`** edits nothing. Its definition holds the review checks (`code-review` matched to risk, `security-review` where it matters, the spec rule by rule, readable names, triage) and sets `effort: high`.
+
+All three set `background: true` and no `model`, so they run on the session's model.
+
+### The task-list skill
+
+Say "task list", "what do you need from me" or "what's pending" (or type `/frantic:task-list`). Claude syncs the pending-decisions file with the conversation (adds asks that are missing, removes ones already done), then shows a numbered "Needs your input" list with one recommendation each, plus an FYI list. Answer by number, e.g. "1 yes, 3 skip".
+
+Each line in the file looks like `- [<project>] Action in one sentence. Detail. Recommend: <option>.` If you use a dashboard that reads the file, yes/no items end with `{ask: yes-no <tag>}` so it can show buttons, and CLAUDE.md can name a watcher command that waits for the dashboard's answers. No dashboard is included; without one, leave that markup out and answer in chat.
+
+### The session-start rules and the CLAUDE.md snippet
+
+User-level rules for every session: keep the main thread free; hand anything longer than ~3 quick read-only tool calls to a background helper and end the turn; invoke the frantic skill before spawning any helper that edits files (the routing line); forward corrections with SendMessage; never sleep or poll; read conclusions only; check each helper's report and relay a short summary; read the handoff at session start, check it against git, then rename it; keep the pending-decisions file.
+
+`hooks/session-start.md` (the plugin) and `templates/CLAUDE.md.snippet` (by hand) hold the same rules and must stay in sync. Both name each skill in its plugin and by-hand form (`frantic:frantic` or `frantic`, `frantic:task-list` or `task-list`), so either file works with either install. They differ only in the heading, the "unless CLAUDE.md names another" clause on the pending-decisions path (hook only), and the optional dashboard line (snippet only). When you change one, change the other.
+
+### The AGENTS.md snippet
+
+Project conventions every helper loads: no code without a spec rule, written by a separate spec writer; minimal changes and YAGNI, which never covers tests, security, reliability or the scale the project needs; a regression test for each fix that fails without the fix; grep for every other instance of a pattern before reporting a fix; `/code-review` at `high` before handing back code, plus `/security-review` for security-sensitive areas. Fill in the test and check commands.
+
+### Spec format
+
+One file per component or feature area at `docs/specs/<area>.md`, describing how the code behaves now (not a history of requests). A request updates the affected specs rather than adding a file. Specs are committed with the code.
+
+Sections: Purpose; Behaviour as numbered rules `<AREA>-<n>`, each testable; Interfaces; Errors and edge cases; Security and invariants (name the CLAUDE.md heading, don't copy it); Decisions (your wording and the date); Code map (rule -> `file:symbol` and the tests that pin it, or `manual: <reason>`); Open questions. `templates/docs/specs/README.md` has the exact format rules, and `templates/docs/specs/example-area.md` a worked example. A tiny one:
+
+```markdown
+## Behaviour
+
+- **GREET-1** `greet <name>` prints `Hello, <name>!` and exits 0.
+- **GREET-2** `greet` with no name prints `Hello, world!` and exits 0.
+
+## Code map
+
+| Rule | Code | Tests |
+| --- | --- | --- |
+| GREET-1 | `src/greet.py:greeting_for` | `tests/test_greet.py::test_greets_by_name` |
+| GREET-2 | `src/greet.py:greeting_for` | `tests/test_greet.py::test_default_name` |
+```
+
+Rule IDs are never reused; if a rule is removed, leave its number out rather than renumbering.
+
+### Spec checker
+
+`tools/check_specs.py` checks the spec format mechanically, so a code map can't drift from the code without a failing commit or test run. Standard library only, no network. Run it from the project root:
+
+```sh
+python scripts/check_specs.py            # working tree
+python scripts/check_specs.py --staged   # the git index, as in a clean clone
+```
+
+What it enforces:
+
+1. **Scope.** Every `docs/specs/*.md` except `README.md`, relative to the current working directory (the project root). It reads only those specs and the files their code maps cite. `--staged` exports the git index into a temporary directory (`git checkout-index --all --prefix=<temp dir>/`), checks that, and deletes it, so untracked, gitignored and unstaged files don't count.
+2. **Rule definitions.** A rule is a column-0 line in the Behaviour section starting `- **<AREA>-<n>** ` (upper-case letters, a positive integer without leading zeros). Any other column-0 `- **` line there is a malformed definition. More than one Behaviour section, no Behaviour section, no rules, or an ID defined twice (in one file or across files) fails.
+3. **Code map table.** Exactly one table under `## Code map` with the header `| Rule | Code | Tests |` and a separator row; each row has three cells and one rule ID. A defined rule with no row, a row for an undefined rule, or two rows for one rule fails.
+4. **Code cell.** Backticked `path` or `path:symbol` refs (text in parentheses is ignored). The path must exist with exact case and no wildcards; a symbol must not be a line number (they drift) and must appear in the file as a whole identifier. Terraform addresses (`resource`, `data.`, `variable.`, `output.`, `module.`, `locals.`) are matched against their block openings.
+5. **Tests cell.** `manual: <reason>`, or backticked `tests/<file>.py::<test>` / `tests/<file>.py::<TestClass>::<test>` refs (a `[param]` suffix is ignored) naming a test pytest would collect, found by parsing the file with `ast` (helpers, nested functions and `def`s inside strings don't count).
+6. **No placeholders.** "to be implemented" anywhere in a Code map fails.
+7. **Output.** One line per problem, `<spec file>: <rule ID or ->: <problem>`, in file-name order then file order; exit 1 with problems, otherwise print nothing and exit 0.
+8. **Wiring.** Run `--staged` from the pre-commit hook and a drift test from your suite (below). `tools/test_check_specs.py` has fixture-based unit tests for each failure kind and for `--staged`.
+
+Pre-commit hook, `.git/hooks/pre-commit` (git runs hooks from the top of the working tree; on macOS/Linux make it executable with `chmod +x`):
+
+```sh
+#!/bin/sh
+exec python scripts/check_specs.py --staged
+```
+
+Use `python3` or `py` if that's what your machine has. `.git/hooks/` isn't tracked by git, so every clone needs the hook added by hand; the drift test is the tracked safety net.
+
+Drift test, e.g. `tests/test_specs.py`:
+
+```python
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_specs_pass_the_spec_check():
+    result = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts" / "check_specs.py")], cwd=REPO_ROOT, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stdout
+```
+
+The Tests-cell rule only understands pytest. For another test runner, change `TEST_REF` and `test_ref_problem` in the checker.
+
+## Customising
+
+Fork the repo and edit your copy (then bump `version` in `.claude-plugin/plugin.json`), or edit your by-hand copies. Common changes:
+
+- Effort levels (section 4 of `skills/frantic/SKILL.md`) and the reviewer's `effort` (frontmatter of `agents/reviewer.md`); the `code-review` level rule is in the reviewer's checks.
+- Time budgets (section 4 of the skill) and the ~300-word report limit (the report section of each agent).
+- The spec location and format (`agents/spec-writer.md`). Keep the spec README, the checker and the AGENTS.md lines in step.
+- The readable-names examples (`agents/implementer.md` and `agents/reviewer.md`), to match your language's conventions.
+- The handoff path and length (section 8 of the skill). If you change the path, change it in `hooks/session-start.md` and the CLAUDE.md snippet too.
+- The main-thread rules: `hooks/session-start.md` and `templates/CLAUDE.md.snippet`, kept in sync (see above).
+- The pending-decisions path, in your CLAUDE.md.
+- The `description` in a skill's or agent's frontmatter, if it triggers too often or not often enough.
+
+Removing the spec writer or the approval gate changes the workflow's core guarantees; do it knowingly.
+
+## Uninstall
+
+1. Plugin: `claude plugin uninstall frantic@frantic`, then `claude plugin marketplace remove frantic` (removing the marketplace also uninstalls its plugins). By hand: delete `~/.claude/skills/frantic/`, `~/.claude/skills/task-list/` and the three agent files under `~/.claude/agents/` (or the same under `.claude/` in a repo), and remove the "Staying Responsive" section from `~/.claude/CLAUDE.md`.
+2. Remove the Frantic conventions from any project's AGENTS.md or CLAUDE.md.
+3. Delete `~/.claude/handoffs/` and `~/.claude/pending-decisions.md` if you no longer want them.
+4. In a repo that used the checker, remove the pre-commit hook line, `scripts/check_specs.py` and its tests.
+
+Start a new session afterwards. Specs under `docs/specs/` stay in your repos; they are ordinary files.
+
+## Known limitations
+
+- **It commits locally without asking.** Before review the skill commits the frozen tree on the current feature branch (never the default branch, never pushed), because the review step needs commits. Start on a feature branch.
+- **Helpers share your working tree.** No worktrees by default; file ownership and sequencing prevent conflicts. Don't edit the files a helper owns while it runs. Worktrees are covered in `reference.md`, and the skill asks before using them.
+- **`/rewind` doesn't undo helper edits.** The docs say rewind usually doesn't restore subagent edits. Git is the rollback; the ledger records the baseline hash.
+- **Queued messages arrive only between tool calls.** The skill keeps its own turns short so they land quickly, but a message sent while a long command runs waits for it.
+- **Cost.** At least three helpers per behaviour change (spec writer, implementer, reviewer), more for multi-part tasks. See "When it isn't".
+- **Concurrency.** 20 concurrent subagents per session by default (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`); the skill waits rather than retrying when it hits the limit.
+- **Permission prompts from background helpers** surface in your main session and hold that helper until you answer. Protected paths (`.claude/`, `.git`, `.vscode`, `.husky`) usually prompt.
+- **Old helper IDs** may not be resumable in a fresh session, which is why the handoff records what a new helper would need.
+- **No browser.** For UI changes the helpers can't click through your app unless you give them a tool that can; ask for manual reproduction steps.
+- **The spec checker is Python- and pytest-specific** in its Tests-cell rule (see "Spec checker").
+- **Custom agents don't get the built-in `general-purpose` prompt.** A plugin agent's system prompt is its definition body plus environment details, so the three definitions carry everything the role needs.
