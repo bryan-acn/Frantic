@@ -43,3 +43,9 @@ Entry format:
 - Root cause: Python text mode on Windows writes `\n` as `\r\n`.
 - Rule: when scripting edits on Windows, use `read_bytes`/`write_bytes` or `open(..., newline='')`, or the Edit tool. Then check that the files' line endings are unchanged, for example by counting `\r\n` against HEAD.
 - Caught by: self (Promoted: no)
+
+## 2026-10-29 Auto R: acceptance cases generated before the spec stopped changing
+- What happened: the spec-vector cases were extracted at 12:23, the specs kept changing until 13:20, and five implementers started against the stale cases. The Python implementer noticed when 3 of its vectors expected advice text the spec no longer had.
+- Root cause: generated test inputs were treated as fixed once committed, and nothing tied them to the spec version they came from.
+- Rule: regenerate derived artefacts (test cases, extracted tables) immediately before spawning the helpers that use them, and again after any spec edit, telling running helpers the new commit.
+- Caught by: helper (Promoted: no)
