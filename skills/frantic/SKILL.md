@@ -16,6 +16,7 @@ Helpers: `frantic:spec-writer`, `frantic:implementer` and `frantic:reviewer`. Th
 - Re-read the latest messages right before spawning editing helpers.
 - Between unrelated tasks, suggest `/clear` so old context doesn't crowd the new one; write the handoff (section 8) first if anything is still open.
 - No code without a spec: neither the main thread nor any helper writes code for behaviour that no spec rule describes. The only exceptions are changes that don't alter behaviour (refactor, typo, test-only; section 3).
+- Before the first helper brief of a session, read `${CLAUDE_SKILL_DIR}/learnings.md`. Whenever one of your mistakes is caught (by the user, a helper or yourself), append an entry there in its format, and promote a rule into this file when its root cause repeats.
 - Tell the user once per session: progress is in the agent map (VS Code: click the agent count in the prompt box or type `/tasks`; terminal: `/tasks`); `/btw` asks a side question without interrupting; in the terminal, Ctrl+Enter sends queued messages now.
 
 ## 2. Ledger file
@@ -87,17 +88,17 @@ What changed, which files, spec files and rule IDs added or changed, test and ch
 
 When the user says they're off for the day, signing off or wrapping up:
 1. Ask running helpers for a status under 50 words. Let any that are nearly done finish; TaskStop the rest after checking `git status --short` for partial edits in their files. Run the project's end-of-day steps from CLAUDE.md or AGENTS.md only if the user asked (e.g. stopping a dev environment).
-2. Write `~/.claude/handoffs/<project folder name>.md`, outside the repo so it's never committed, replacing any older one. Keep it under ~60 lines, no secrets:
+2. Write `handoff.md` in the project's Claude folder, `~/.claude/projects/<project slug>/` (the folder holding this session's transcript and `memory/`), outside the repo so it's never committed, replacing any older one. Keep it under ~60 lines, no secrets:
    - Date, repo, branch, `git status --short` summary, unpushed commits, what is deployed or running.
    - Done this session, one line each with commit hashes.
    - In progress: part, files, partial edits, how far it got. A fresh session may not be able to resume old helper IDs, so write what a new helper needs.
    - Next steps in order, each marked user or Claude.
    - Decisions made this session that aren't in CLAUDE.md or AGENTS.md yet, verbatim; propose adding the durable ones.
    - Gotchas learned (e.g. a sign-in that only worked on retry).
-   - Anything worth keeping from the session scratchpad: copy it to `~/.claude/handoffs/<project folder name>-files/` first (scratchpads are per session) and list the paths.
+   - Anything worth keeping from the session scratchpad: copy it to `handoff-files/` in that same folder first (scratchpads are per session) and list the paths.
 3. If the main-thread rules name a pending-decisions file, make sure everything waiting on the user is in it, and the handoff links to it instead of repeating it; otherwise list those items in the handoff.
 4. Tell the user the handoff path in one line.
 
-Next session, the main-thread rules have Claude read the handoff first: check its state claims cheaply (`git status`, branch) before acting, then rename it to `<project folder name>-<date>.md` so it isn't read twice.
+Next session, the main-thread rules have Claude read the handoff first: check its state claims cheaply (`git status`, branch) before acting, then rename it to `handoff-<date>.md` so it isn't read twice.
 
 Worktrees, scale-out and limits: `${CLAUDE_SKILL_DIR}/reference.md`. Read it only when one comes up.
