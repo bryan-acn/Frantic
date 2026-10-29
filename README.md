@@ -12,6 +12,7 @@ License: TBD.
 4. **Frozen-tree review.** When every part has reported, the tree is frozen and committed locally on the feature branch, the full test suite runs, and a review helper runs `/code-review` (plus `/security-review` where it matters) and checks the code against the spec rule by rule.
 5. **A pending-decisions list.** Everything waiting on you goes in one file, so asks don't get lost in scrollback while several helpers run. "task list" shows it.
 6. **An end-of-day handoff.** "I'm off for the day" writes a short handoff outside the repo; the next session reads it first, checks it against git, and carries on.
+7. **A learnings log.** Every caught mistake gets a root cause and a rule in `skills/frantic/learnings.md`, read before the session's first brief so the same mistake isn't repeated.
 
 ## The pieces
 
@@ -19,7 +20,7 @@ License: TBD.
 | --- | --- | --- |
 | User-level rules (required) | `templates/CLAUDE.md.snippet` | Step 1 in every session, the routing line to the skill, reading the handoff at session start, the pending-decisions file. Appended to `~/.claude/CLAUDE.md` |
 | Helper agents | `agents/spec-writer.md`, `agents/implementer.md`, `agents/reviewer.md` | The fixed rules of each role: shared tree, readable names, YAGNI, no commit unless authorised, stop on a denied call, report format; the spec format for the writer; the review checks for the reviewer |
-| `frantic` skill | `skills/frantic/` | Steps 1-4 and 6 for a coding task: ledger, spec writer, approval gate, split, spawning the agents, freeze, review, report, handoff |
+| `frantic` skill | `skills/frantic/` | Steps 1-4 and 6 for a coding task: ledger, spec writer, approval gate, split, spawning the agents, freeze, review, report, handoff. `learnings.md` logs the main thread's caught mistakes with a root cause and a rule; it is read before the first brief of a session, and repeated causes get promoted into `SKILL.md` |
 | `task-list` skill | `skills/task-list/` | Step 5: shows the pending-decisions file as a numbered list and applies your answers |
 | Project-level rules | `templates/AGENTS.md.snippet` | Step 2 and the review rules as project conventions every helper loads |
 | Spec templates | `templates/docs/specs/` | The spec format, with a worked example area |
@@ -176,7 +177,7 @@ There is nothing to publish. Push the repo and send colleagues the clone URL; ea
 7. **Integrate and freeze.** Claude checks `git diff --stat` against the ownership map, runs your lint/format checks, and resumes the spec writer to fill in the code map. The tree is now frozen. If the repo has a spec checker it runs it. It then commits locally on the feature branch so `/security-review` has commits to read.
 8. **Review.** In parallel: your full test suite as a background command, and one `reviewer` (its definition sets `high` effort) that runs `/code-review` (plus `/security-review` if security-sensitive code changed), checks the code against the spec rule by rule, and triages each finding. Real findings go back to the owning helper with a regression test; findings that contradict your decisions are pushed back. At most one re-review.
 9. **Report.** What changed, which files and rule IDs, test summary lines, review findings and how each was handled, and what still waits on you. No push, PR or merge unless you ask.
-10. **End of day.** Say "I'm off for the day". Claude checks on running helpers, stops the rest after checking for partial edits, and writes `~/.claude/handoffs/<project folder name>.md` (outside the repo, under ~60 lines, no secrets): branch, status, what's done, what's in progress, next steps, decisions and gotchas. The next session reads it first (a rule in the CLAUDE.md snippet), checks its claims against git, and renames it with the date so it isn't read twice.
+10. **End of day.** Say "I'm off for the day". Claude checks on running helpers, stops the rest after checking for partial edits, and writes `handoff.md` in the project's Claude folder, `~/.claude/projects/<project slug>/` (outside the repo, under ~60 lines, no secrets): branch, status, what's done, what's in progress, next steps, decisions and gotchas. The next session reads it first (a rule in the CLAUDE.md snippet), checks its claims against git, and renames it with the date so it isn't read twice.
 
 `skills/frantic/reference.md` covers worktrees, scale-out and limits; the skill reads it only when one comes up.
 
@@ -293,7 +294,7 @@ Removing the spec writer or the approval gate changes the workflow's core guaran
 
 1. Delete `~/.claude/skills/frantic/`, `~/.claude/skills/task-list/` and the three agent files under `~/.claude/agents/` (or the same under `.claude/` in a repo), and remove the "Staying Responsive" section from `~/.claude/CLAUDE.md`.
 2. Remove the Frantic conventions from any project's AGENTS.md or CLAUDE.md.
-3. Delete `~/.claude/handoffs/` and `~/.claude/pending-decisions.md` if you no longer want them.
+3. Delete `handoff.md`, `handoff-<date>.md` and `handoff-files/` from the folders under `~/.claude/projects/`, and `~/.claude/pending-decisions.md`, if you no longer want them.
 4. In a repo that used the checker, remove the pre-commit hook line, `scripts/check_specs.py` and its tests.
 
 Start a new session afterwards. Specs under `docs/specs/` stay in your repos; they are ordinary files.
