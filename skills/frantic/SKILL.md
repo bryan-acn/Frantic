@@ -84,9 +84,12 @@ Each brief carries only the task-specific parts; the implementer's definition ho
 
 What changed, which files, spec files and rule IDs added or changed, test and check summary lines, review findings and how each was handled, and what still waits on the user. Stop leftover helpers and monitors. The local review commits are the only commits made without asking; push, PR and merge only when asked.
 
-## 8. End of day: handoff
+## 8. Handoff: end of day and after compaction
 
-When the user says they're off for the day, signing off or wrapping up:
+Two triggers:
+- The user says they're off for the day, signing off or wrapping up: do steps 1 to 4.
+- The compaction hook wakes you after an automatic compaction (idle or context limit; the user may be away): a checkpoint. Do steps 2 to 4 only, from the ledger and the compaction summary; helpers keep running, and their in-progress lines say they were still running at the checkpoint.
+
 1. Ask running helpers for a status under 50 words. Let any that are nearly done finish; TaskStop the rest after checking `git status --short` for partial edits in their files. Run the project's end-of-day steps from CLAUDE.md or AGENTS.md only if the user asked (e.g. stopping a dev environment).
 2. Write `handoff.md` in the project's Claude folder, `~/.claude/projects/<project slug>/` (the folder holding this session's transcript and `memory/`), outside the repo so it's never committed, replacing any older one. Keep it under ~60 lines, no secrets:
    - Date, repo, branch, `git status --short` summary, unpushed commits, what is deployed or running.
@@ -97,7 +100,7 @@ When the user says they're off for the day, signing off or wrapping up:
    - Gotchas learned (e.g. a sign-in that only worked on retry).
    - Anything worth keeping from the session scratchpad: copy it to `handoff-files/` in that same folder first (scratchpads are per session) and list the paths.
 3. If the main-thread rules name a pending-decisions file, make sure everything waiting on the user is in it, and the handoff links to it instead of repeating it; otherwise list those items in the handoff.
-4. Tell the user the handoff path in one line.
+4. Tell the user in one line the handoff path and that they can run /clear (only the user can); the main-thread rules read the handoff at the start of the cleared session.
 
 Next session, the main-thread rules have Claude read the handoff first: check its state claims cheaply (`git status`, branch) before acting, then rename it to `handoff-<date>.md` so it isn't read twice.
 
