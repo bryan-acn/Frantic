@@ -4,6 +4,9 @@ Usage, from the project root: python path/to/check_specs.py [--staged]
 
 The project root is the current working directory. --staged checks the git index instead of the
 working tree. Prints one line per problem and exits 1, or prints nothing and exits 0.
+
+Tests refs use <path>::<test name>. Python refs retain pytest syntax and AST checks;
+other files use exact-case paths and names found in the file text.
 """
 import ast
 import os
@@ -189,6 +192,20 @@ class SpecFile:
         return problems
 
     def test_ref_problem(self, ref):
+        path_text, separator, qualified_name = ref.partition("::")
+        if not path_text.endswith(".py"):
+            test_name = qualified_name.rsplit("::", 1)[-1]
+            if not path_text or not separator or not test_name:
+                return (
+                    "not of the form <path>::<test name> (non-Python) or "
+                    "tests/<file>.py::<test_name> or tests/<file>.py::<TestClass>::<test_name>"
+                )
+            target = resolve_exact_case(self.root, path_text)
+            if target is None or not target.is_file():
+                return "no such test file"
+            text = self.read(target)
+            found = has_identifier(text, test_name) if test_name.isidentifier() else test_name in text
+            return None if found else "no such test name"
         test_ref = TEST_REF.fullmatch(ref)
         if not test_ref:
             return "not of the form tests/<file>.py::<test_name> or tests/<file>.py::<TestClass>::<test_name>"

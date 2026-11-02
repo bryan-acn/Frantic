@@ -415,6 +415,53 @@ def test_valid_tests_cells(tmp_path, tests):
     assert row_problems(tmp_path, tests=tests) == []
 
 
+@pytest.mark.parametrize(
+    "path_text, test_name, text",
+    [
+        ("tests/card.test.js", "test_card", "function test_card() {}"),
+        ("tests/card.test.ts", "test_card", "function test_card(): void {}"),
+        ("tests/card.test.ts", "renders the card", 'test("renders the card", () => {});'),
+        ("app/card.test.ts", "renders the card", 'test("renders the card", () => {});'),
+        ("app/card_test.go", "TestCard", "func TestCard(t *testing.T) {}"),
+        ("app/card.test.ts", "Card::renders the card", 'test("renders the card", () => {});'),
+        ("app/card.test.ts", "test_card", "// test_card"),
+    ],
+)
+def test_valid_non_python_test_refs(tmp_path, path_text, test_name, text):
+    root = build_repo(tmp_path, {"demo.md": spec(rows=[f"| DEMO-1 | `app` | `{path_text}::{test_name}` |"])})
+    (root / path_text).write_text(text, encoding="utf-8")
+    assert check_specs.check(root) == []
+
+
+@pytest.mark.parametrize(
+    "reference, problem",
+    [
+        ("app/missing.test.ts::test_card", "no such test file"),
+        ("app/Card.test.ts::test_card", "no such test file"),
+        ("App/card.test.ts::test_card", "no such test file"),
+        ("app::test_card", "no such test file"),
+        ("app/card.test.ts::missing_test", "no such test name"),
+        ("app/card.test.ts::test_car", "no such test name"),
+        ("app/card.test.ts::car", "no such test name"),
+        ("app/card.test.ts::renders a card", "no such test name"),
+    ],
+)
+def test_invalid_non_python_test_refs(tmp_path, reference, problem):
+    root = build_repo(tmp_path, {"demo.md": spec(rows=[f"| DEMO-1 | `app` | `{reference}` |"])})
+    (root / "app" / "card.test.ts").write_text(
+        'function test_card() {}\ntest("renders the card", () => {});\n', encoding="utf-8"
+    )
+    assert check_specs.check(root) == [f"demo.md: DEMO-1: `{reference}`: {problem}"]
+
+
+@pytest.mark.parametrize("reference", ["app/card.test.ts", "app/card.test.ts::", "::test_card"])
+def test_malformed_non_python_test_ref_names_accepted_forms(tmp_path, reference):
+    assert row_problems(tmp_path, tests=f"`{reference}`") == [
+        f"demo.md: DEMO-1: `{reference}`: not of the form <path>::<test name> (non-Python) or "
+        "tests/<file>.py::<test_name> or tests/<file>.py::<TestClass>::<test_name>"
+    ]
+
+
 @pytest.mark.parametrize("tests", ["manual:", "manual:   ", " manual: "])
 def test_manual_without_reason(tmp_path, tests):
     assert row_problems(tmp_path, tests=tests) == ["demo.md: DEMO-1: Tests cell says manual: with no reason"]

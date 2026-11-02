@@ -13,6 +13,6 @@
 
 ### Reviews
 
-- Before handing back code changes, run `code-review` at `high`. Add `security-review` when auth, input handling, secrets, security headers, rate limits or error bodies changed (add your project's other security-sensitive areas here).
+- Review commands run in the reviewer, not in implementers. Before handing back code changes, the reviewer runs `code-review` at `high` (lower for a typo, docs or test-only change) and adds `security-review` when auth, input handling, secrets, security headers, rate limits or error bodies changed (add your project's other security-sensitive areas here).
 <!-- Optional: keep the next line if helpers can't work in a fresh checkout (e.g. they need an untracked virtualenv or node_modules). -->
 - Don't use `isolation: "worktree"` for helpers here: worktrees branch from the default branch and don't have `<untracked setup, e.g. .venv>`.

@@ -6,13 +6,13 @@ License: TBD.
 
 ## The workflow
 
-1. **One main thread that never blocks.** The main conversation only talks to you and dispatches. Anything longer than a few quick reads goes to a background helper; Claude says in one line who is doing what and ends its turn, so you can add to or correct the instruction while work runs.
+1. **One main thread that never blocks.** Beyond trivial edits and quick reads, work goes to a background helper; Claude says who is doing what and ends its turn, so you can correct the instruction while work runs. Small tasks take a light path.
 2. **Spec first.** Behaviour is written down as numbered, testable rules in `docs/specs/<area>.md` by a separate spec-writer helper before any code. Changes you'd notice wait for your yes on the rule diff. No code for behaviour no rule describes.
 3. **One owner per file.** Work is split by context; every file has exactly one helper that may edit it, and parts that share a file run in sequence.
-4. **Frozen-tree review.** When every part has reported, the tree is frozen and committed locally on the feature branch, the full test suite runs, and a review helper runs `/code-review` (plus `/security-review` where it matters) and checks the code against the spec rule by rule. Before any fixes, the orchestrator interrogates each implementer once on its design choices and judges whether each is really the best fit for the spec.
+4. **Frozen-tree review.** When every part has reported, the tree is frozen and committed locally on the feature branch. The full suite and a reviewer run in parallel; the reviewer runs `/code-review` (plus `/security-review` where it matters) over `git diff <Base>..HEAD`, with `Base` always a commit hash, and checks each spec rule. Interrogation follows relevant reviewer questions or a design decision that contradicts a rule.
 5. **A pending-decisions list.** Everything waiting on you goes in one file, so asks don't get lost in scrollback while several helpers run. "task list" shows it.
-6. **A handoff, written three ways.** A short handoff outside the repo is written when you say "I'm off for the day", as a checkpoint as soon as helpers are running (refreshed when the ledger changes, since a session can end without warning), and as a checkpoint after an automatic compaction, whether idle or at the context limit (the optional compaction hook wakes Claude for it). The next session reads it first, checks it against git, and carries on.
-7. **A learnings log in two places.** Every caught mistake gets a root cause and a rule, read before the session's first brief so the same mistake isn't repeated. Lessons that would apply in any repo go in the global `skills/frantic/learnings.md`; lessons that only apply to one repo, and the project detail behind a general lesson, go in that project's `~/.claude/projects/<project slug>/learnings.md`.
+6. **A handoff, written three ways.** Outside the repo: at sign-off, at phase boundaries and user decisions during a run, and after automatic compaction during an active run (with the optional hook). It links to the ledger for detail. The next session reads it first and checks it against git.
+7. **A learnings log in two places.** Caught mistakes get a root cause and a rule, read before the session's first brief. General lessons go in `skills/frantic/learnings.md`; repo-only lessons go in `~/.claude/projects/<project slug>/learnings.md`. One-line fixes are promoted immediately; others when their cause repeats. Promoted entries are deleted.
 8. **Model tiers, and Codex when it's there.** Each part gets a light, standard or deep tier; see [Codex](#codex) for both model mappings and helper routing.
 
 ## The pieces
@@ -21,20 +21,20 @@ License: TBD.
 | --- | --- | --- |
 | User-level rules (required) | `templates/CLAUDE.md.snippet` | Step 1 in every session, the routing line to the skill, reading the handoff at session start, the pending-decisions file. Appended to `~/.claude/CLAUDE.md` |
 | Helper agents | `agents/spec-writer.md`, `agents/implementer.md`, `agents/reviewer.md` | The fixed rules of each role: shared tree, readable names, YAGNI, no commit unless authorised, stop on a denied call, report format; the spec format for the writer; the review checks for the reviewer |
-| `frantic` skill | `skills/frantic/` | Steps 1-4 and 6 for a coding task: ledger, spec writer, approval gate, split, spawning the agents, freeze, review, report, handoff. `learnings.md` logs the main thread's caught mistakes that would apply in any repo, with a root cause and a rule; it and the project's own `~/.claude/projects/<project slug>/learnings.md` (repo-only lessons, created when the first one is caught) are read before the first brief of a session. Repeated global causes get promoted into `SKILL.md`, repeated project ones into a proposal for the repo's AGENTS.md or CLAUDE.md. See [Codex](#codex) for CLI helpers |
+| `frantic` skill | `skills/frantic/` | Steps 1-4 and 6: ledger, spec, approval, ownership, helpers, freeze, review and handoff, plus the small-task light path. Global and project learnings are read before the first brief; promoted lessons leave the log. See [Codex](#codex) for CLI helpers |
 | `task-list` skill | `skills/task-list/` | Step 5: shows the pending-decisions file as a numbered list and applies your answers |
 | Project-level rules | `templates/AGENTS.md.snippet` | Step 2 and the review rules as project conventions every helper loads |
 | Spec templates | `templates/docs/specs/` | The spec format, with a worked example area |
-| Spec checker | `tools/check_specs.py`, `tools/test_check_specs.py` | Keeps every spec's code map pointing at real code and tests |
+| Spec checker | `tools/check_specs.py`, `tools/test_check_specs.py` | Lints code-map references to files, symbols and named tests |
 | Plugin packaging (plugin install only) | `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `hooks/hooks.json`, `hooks/session-start.md` | Not used when you install by hand. See [Plugin install](#plugin-install-not-available-under-our-managed-settings) |
-| Compaction handoff hook (optional) | `hooks/compaction-handoff.md`, the PostCompact entry in `hooks/hooks.json` | Step 6 after automatic compaction: wakes Claude to write a checkpoint handoff. By hand, see step 2 of [Install](#install) |
+| Compaction handoff hook (optional) | `hooks/compaction-handoff.md`, the PostCompact entry in `hooks/hooks.json` | Step 6 after automatic compaction during an active run. By hand, see step 2 of [Install](#install) |
 | Codex-side port (optional) | `codex/skills/frantic/`, `codex/agents/frantic_*.toml` | Frantic with Codex as the main thread; see [Codex](#codex) and step 8 of [Install](#install) |
 
-The kit works without the optional pieces (the AGENTS.md lines, spec templates and checker), but each one closes a gap: without the AGENTS.md lines nothing tells helpers working outside the skill to go spec first; without the checker a code map drifts silently.
+The optional AGENTS.md lines tell helpers outside the skill to go spec first; the checker catches broken code-map references.
 
 ## How the pieces fit
 
-- **The CLAUDE.md snippet is the always-on policy and router.** `~/.claude/CLAUDE.md` loads in every session, so its rules are always in the main conversation's context: keep the main thread free, delegate to background helpers, never sleep or poll, read only conclusions, relay short summaries, read the handoff, keep the pending-decisions file. It's small, so every session can afford it. CLAUDE.md also loads into every helper, so helpers see the main-thread rules too.
+- **The CLAUDE.md snippet is the always-on policy and router.** It keeps the main thread free, routes work to helpers and tracks handoffs and pending decisions. Helpers also load CLAUDE.md, but their definitions tell them to ignore its main-thread rules: delegation, frantic, handoffs and pending decisions.
 - **The routing line connects it to the skill.** The snippet says: "Before spawning any helper that edits files, invoke the skill `frantic:frantic` (plugin) or `frantic` (installed by hand) unless it's already loaded this session." Without it the skill rarely triggers on its own: a delegation rule is already satisfied by plain Agent calls, so Claude never gets to matching the skill's description, and the procedure isn't in context.
 - **The agents are the roles.** `spec-writer`, `implementer` and `reviewer` carry each role's fixed rules in their definitions, so the main thread's brief carries only the task: goal, rule IDs, files, budget. An agent's definition body becomes its system prompt, and it still loads your CLAUDE.md files.
 - **The skill is the on-demand procedure.** The ledger, spec writer, approval gate, ownership map, spawns, freeze, review and handoff steps are long, so they load only when needed, which keeps every other session's context small.
@@ -70,7 +70,7 @@ The Claude-led skill's section 4 maps each part to these models and efforts:
 | standard | implementation, fix-ups | `sonnet`, unset | `gpt-6.1-sol`, `medium` |
 | deep | hard debugging only | no override | `gpt-6-astra`, `high` |
 
-The spec writer, reviewer and security-invariant parts inherit Claude's main model; the reviewer sets `high` effort. Codex model names were recorded on 2026-11-02. Refresh them from the listed models in `~/.codex/models_cache.json` and update section 4 of `skills/frantic/SKILL.md`. Every CLI helper call passes its model explicitly. Never use `ultra` effort: it delegates to its own agents, breaking the helper's no-subagents rule.
+The spec writer, reviewer and security-invariant parts inherit Claude's main model. The reviewer uses `high` effort, overridden with `medium` for refactor, typo, test-only and docs changes and the light path. Codex model names were recorded on 2026-11-02; refresh them from `~/.codex/models_cache.json` in section 4 of `skills/frantic/SKILL.md`. Every CLI helper passes its model explicitly. Never use `ultra`: it delegates to its own agents, breaking the helper's no-subagents rule.
 
 The Codex main-thread port waits for a live spawn test before using model tiers. It currently sets `low` reasoning effort for lookups and mechanical edits, the default for implementation, and `high` in the reviewer agent file.
 
@@ -78,7 +78,7 @@ The Codex main-thread port waits for a live spawn test before using model tiers.
 
 Editing helpers use only `-s workspace-write`; read-only scouts use `-s read-only`. An outside-workspace write under the home folder was denied in testing, and escalation failed immediately because exec mode cannot ask for command approval. OS temp writes worked. Never use `--approve-for-me`, any `--dangerously-*` flag, `-s danger-full-access` or `--add-dir` to widen writes; give parts needing broader writes to Claude. A run outside a git repo needs `--skip-git-repo-check`.
 
-The main thread reads only the final message written by `-o`, grepping the JSONL only for `thread_id`; on a nonzero exit it also reads the last roughly 20 stderr lines. Codex runs cannot receive messages: stop a run before sending corrections through `codex exec resume`, or respawn it. Exit 0 alone does not prove success; a denied write can still exit 0, so read the report.
+The main thread reads the `-o` report, grepping the JSONL only for `thread_id`; on a nonzero exit it also reads the last roughly 20 stderr lines. Codex cannot receive messages, and TaskStop doesn't stop it on Windows: let the run finish, then use `codex exec resume` with the correction. If harmful work must stop, ask the user to end `codex.exe` in an elevated Task Manager. Exit 0 can accompany a denied write; hand denied parts to Claude without widening permissions.
 
 ### What's unverified
 
@@ -98,7 +98,7 @@ The sandbox observations above are test results, not guarantees. For exact comma
 
 ### When it isn't
 
-- Small tasks. A one-line fix still costs a spec writer (unless behaviour doesn't change), an implementer and a reviewer, each with its own context window. Ask Claude directly instead.
+- Trivial edits (a typo, a doc line, a one-line fix restoring an existing rule): the main thread may edit directly and validate with a focused check. Other small tasks use the light path below.
 - Tight token budgets. Frantic deliberately trades tokens for wall-clock time and a small main context. Each helper loads your CLAUDE.md files and re-reads the code it needs, so a run spends several times the tokens of doing the same work in the main thread. See [Codex](#codex) for delegation under your Codex sign-in.
 - Repos without git. The baseline, rollback and review steps all rely on git.
 
@@ -123,7 +123,7 @@ Checked against the docs at https://code.claude.com/docs in October 2026. Where 
 | Per-call `effort` on the Agent tool | `low` for lookups and small spec changes; it overrides the agent's `effort` field | Confirmed, v2.1.292+ |
 | Per-call `model` on the Agent tool | `sonnet` for the light and standard tiers | In the Agent tool's schema (November 2026); not re-checked against the docs |
 | SendMessage | Resuming a helper by agent ID with a correction or follow-up | Confirmed |
-| TaskStop | Stopping a stuck helper | Confirmed |
+| TaskStop | Stopping a stuck Claude helper | Confirmed; does not stop Codex on Windows |
 | ListAgents | One of the "is it stuck?" checks | Exists, but the docs tie it to cross-session messaging; it may not be available in your session. Verify for your version |
 | Monitor | Waiting for CI or deploys without polling | Confirmed. Each watch has a deadline (5 min default, 30 max). Windows needs Git Bash |
 | Background shell commands | Running the full test suite | Confirmed |
@@ -153,7 +153,7 @@ The commands below assume you run them from the folder that contains the clone. 
 
 ### 1. The skills and agents
 
-Before copying, check whether `~/.claude/skills/frantic`, `~/.claude/skills/task-list` or `~/.claude/agents/{spec-writer,implementer,reviewer}.md` already exist. The commands below may overwrite them without asking. Leave out any you want to keep and compare them by hand; the generic agent names (`implementer`, `reviewer`) may clash with agents you already have.
+Before copying, check whether `~/.claude/skills/frantic`, `~/.claude/skills/task-list` or `~/.claude/agents/{spec-writer,implementer,reviewer}.md` already exist. These commands may overwrite them; leave out any you want to keep and compare by hand. Generic agent names may clash. Reinstalling also overwrites the installed `frantic/learnings.md`: copy new entries back to this repo first.
 
 User level (all your projects), macOS / Linux:
 
@@ -179,7 +179,7 @@ Read `templates/CLAUDE.md.snippet`, then append it to `~/.claude/CLAUDE.md` (cre
 
 On Windows PowerShell 5.1, don't append with `Add-Content` or `Set-Content` without checking the encoding; they can write the system code page. Pasting in an editor is the safe route.
 
-Optional: the handoff after automatic compaction. A PostCompact hook wakes Claude after every automatic compaction (idle compaction or the context limit; matcher `auto`, so `/compact` doesn't trigger it) to write a checkpoint handoff (section 8 of the skill) and tell you that you can run `/clear`; only you can run `/clear`. Copy `hooks/compaction-handoff.md` to `~/.claude/hooks/compaction-handoff.md`, then merge this into `~/.claude/settings.json` with an editor, replacing `<home>` with your home folder's absolute path written with forward slashes (e.g. `C:/Users/you`):
+Optional: the handoff after automatic compaction. A PostCompact hook wakes Claude after automatic compaction (idle or the context limit; matcher `auto` excludes `/compact`). It writes a checkpoint only if a Frantic ledger shows helpers running or work in progress; otherwise it does nothing without loading the skill. Copy `hooks/compaction-handoff.md` to `~/.claude/hooks/compaction-handoff.md` and merge this into `~/.claude/settings.json`, replacing `<home>` with your absolute home path using forward slashes (e.g. `C:/Users/you`):
 
 ```json
 {
@@ -212,7 +212,7 @@ Copy `templates/AGENTS.md.snippet` into the repo's `AGENTS.md` or `CLAUDE.md` an
 
 ### 5. The spec templates (per repo)
 
-Copy `templates/docs/specs/README.md` to `<repo>/docs/specs/README.md`. Use `example-area.md` as a model for your first spec, then delete it; its code map points at files your repo doesn't have, so the checker would flag it. You don't need to write specs up front: the spec writer backfills a spec from the code the first time a task touches an area that has none.
+Copy `templates/docs/specs/README.md` to `<repo>/docs/specs/README.md`. Use `example-area.md` as a model, then delete it: its references point to files your repo lacks. No upfront specs needed: the writer backfills the touched behaviour and its direct dependencies, listing the rest as not yet specified.
 
 ### 6. The spec checker (optional, per repo)
 
@@ -264,20 +264,22 @@ There is nothing to publish. Push the repo and send colleagues the clone URL; ea
 
 **Triggers.** In practice it loads through the routing line (see "How the pieces fit") or when you type `/frantic`. Its description also matches when you ask it to orchestrate, delegate or parallelise work, or give it a task with two or more parts touching separate files (e.g. "add the API route, the UI form and tests"). It also triggers when you say you're off for the day, signing off or wrapping up, to write the handoff. To invoke it explicitly, type `/frantic` followed by the task.
 
+**Small task.** One part, at most two files and two rules, with no security rule, invariant or protected path, takes the light path: a `Base:` line for the ledger; Codex detection only if needed; a writer at `low` only for rule changes (approval still applies); one implementer filling its code-map cells; main-thread suite, spec check and local commit; reviewer at `medium`; no interrogation or checkpoint. Trivial edits can stay in the main thread with a focused check.
+
 **A run, step by step.** Example: "Add a `--dry-run` flag to the `sync` command that prints what would change, and show it on the web status page."
 
-1. **Main thread.** Claude creates a ledger file in the session scratchpad with the git baseline (`git status --short` and a `git stash create` hash, which doesn't touch your tree or stash list), then tells you in one line what it's dispatching and ends the turn. You can keep typing; it re-reads your latest messages before spawning editing helpers.
-2. **Spec writer.** One background `spec-writer` reads the code and updates `docs/specs/sync.md` (and, say, `docs/specs/web-status.md`) with new or changed numbered rules. It edits no code. If an area has no spec yet, it backfills one from the code first and lists anything that looks like a bug as an open question.
+1. **Main thread.** Claude creates a scratchpad ledger with `Base: <full git rev-parse HEAD hash>`, `git status --short` and, if present, a `git stash create` hash for rollback of tracked pre-existing changes. Ledger updates piggyback on existing calls or phase boundaries; user decisions are recorded immediately, verbatim. Claude announces the dispatch and ends its turn, re-reading your messages before editing helpers start.
+2. **Spec writer.** One background `spec-writer` updates `docs/specs/sync.md` (and, say, `web-status.md`) with numbered rules. It edits no code. For an unspecced area it backfills only touched behaviour and direct dependencies, listing the rest as unspecified and suspected bugs as open questions.
 3. **Approval gate.** Because this is a new feature, Claude shows you the rule diff (each rule ID with one line) and the open questions, and waits for your yes. The gate also goes in the pending-decisions file. Bug fixes that restore an existing rule, refactors, typos and test-only changes skip the gate.
 4. **Split.** Claude lists the parts and the files each edits. The CLI flag and the status page don't need each other's output, so they get separate helpers; a shared file (a changelog, a lockfile) gets exactly one owner.
 5. **Background helpers.** All helpers start in one message, with routing and model tiers as in [Codex](#codex). Each brief has only the task: the goal, the spec rule IDs (the acceptance criteria), the files it may edit and a time budget. The agent definition adds the fixed rules: readable names, YAGNI, "no commit, push, stash, checkout or repo-wide formatters" and a report in under ~300 words.
-6. **While they run.** Corrections go to Claude helpers with SendMessage; see [Codex](#codex) for CLI corrections. A helper past its budget gets a permission-prompt check, then a status ping, then TaskStop and a narrower respawn. Progress is visible in `/tasks` (or the VS Code agent map).
-7. **Integrate and freeze.** Claude checks `git diff --stat` against the ownership map, runs your lint/format checks, and resumes the spec writer to fill in the code map. The tree is now frozen. If the repo has a spec checker it runs it. It then commits locally on the feature branch so `/security-review` has commits to read.
-8. **Review.** In parallel: your full test suite as a background command, and one `reviewer` (its definition sets `high` effort) that runs `/code-review` (plus `/security-review` if security-sensitive code changed), checks the code against the spec rule by rule, and triages each finding. Its report also lists questions for the implementer, where a simpler, safer or more spec-faithful alternative exists.
-9. **Interrogate.** Before sending review findings, the orchestrator interrogates each implementer once (at most 5 questions, from the reviewer's questions and the implementer's design decisions). The implementer answers why it chose that way, what it rejected and which rule or test backs it, without changing code. The orchestrator records a keep, change or spec-gap verdict for each in the ledger. Light-tier mechanical parts skip this step.
-10. **Fixes.** Real findings and "change" verdicts go back to the owning helper with a regression test; findings that contradict your decisions are pushed back. At most one re-review.
+6. **While they run.** Corrections reach Claude helpers through SendMessage; see [Codex](#codex) for CLI corrections. Stuck Claude helpers get a permission check, status ping, then TaskStop and a narrower respawn. After about 5 idle minutes, use a fresh, narrowly briefed Claude helper unless the work needs the owner's reasoning. This cache lifetime was observed, not documented. Progress appears in `/tasks` or the agent map.
+7. **Integrate and freeze.** Claude checks status and the diff against ownership and runs project checks. A fresh spec writer (or eligible resume) fills only Code and Tests cells; rule changes return to the approval gate. With at most two rules and one implementer, that helper may fill those cells if briefed to do so. After the spec check, Claude commits only assigned files and specs locally on the feature branch; unrelated pre-existing changes stay out.
+8. **Review.** The full suite runs alongside a `reviewer` over `git diff <Base>..HEAD`. It runs `/code-review`, adds `/security-review` for security-sensitive changes, checks every rule and triages findings. Relevant alternatives become questions for the implementer. Security rules name their CWE and attack-payload and benign-input cases; the reviewer checks those probes exist and ran.
+9. **Interrogate.** Only relevant reviewer questions or design decisions contradicting a rule trigger one round, at most five questions per part. The implementer answers without editing code. Claude records keep, change or spec-gap verdicts. The light path skips this step.
+10. **Fixes.** Findings and change verdicts go to the owner or a fresh helper with a regression test; findings contradicting your decisions are pushed back. At most one re-review, over `git diff <reviewed commit>..HEAD`, using the hash recorded before fixes.
 11. **Report.** What changed, which files and rule IDs, test summary lines, review findings and how each was handled, and what still waits on you. No push, PR or merge unless you ask.
-12. **Handoff.** Claude writes a checkpoint handoff as soon as helpers are running and refreshes it when the ledger changes. After an automatic compaction (idle or the context limit), the compaction hook wakes it to write another checkpoint from the ledger and the summary, while helpers keep running. At the end of the day, say "I'm off for the day": Claude checks on running helpers, stops the rest after checking for partial edits, and writes `handoff.md` in the project's Claude folder, `~/.claude/projects/<project slug>/` (outside the repo, under ~60 lines, no secrets): branch, status, what's done, what's in progress, next steps, decisions and gotchas. The next session reads it first (a rule in the CLAUDE.md snippet), checks its claims against git, and renames it with the date so it isn't read twice.
+12. **Handoff.** Checkpoints follow helpers spawning, all parts integrating, review finishing and user decisions. The compaction hook adds one only during an active run. At sign-off Claude checks progress, lets nearly finished helpers finish and stops the rest (Codex requires the Windows handling above). It writes `~/.claude/projects/<project slug>/handoff.md`, under ~60 lines with no secrets, linking the ledger for owners, IDs and decisions; at sign-off it first preserves the ledger in `handoff-files/`. The next session reads the handoff, checks git and dates the file so it is not read twice.
 
 `skills/frantic/reference.md` covers worktrees, scale-out and limits; the skill reads it only when one comes up.
 
@@ -295,15 +297,17 @@ Say "task list", "what do you need from me" or "what's pending" (or type `/task-
 
 Each line in the file looks like `- [<project>] Action in one sentence. Detail. Recommend: <option>.` If you use a dashboard that reads the file, yes/no items end with `{ask: yes-no <tag>}` so it can show buttons, and CLAUDE.md can name a watcher command that waits for the dashboard's answers. No dashboard is included; without one, leave that markup out and answer in chat.
 
+Updates re-read the shared file and preserve other projects' lines byte for byte. Changed proposals replace their old lines with fresh tags, so old answers cannot approve new wording.
+
 ### The CLAUDE.md snippet
 
-User-level rules for every session: keep the main thread free; hand anything longer than ~3 quick read-only tool calls to a background helper and end the turn; invoke the frantic skill before spawning any helper that edits files (the routing line); forward corrections with SendMessage (CLI helpers as in [Codex](#codex)); never sleep or poll; read conclusions only; check each helper's report and relay a short summary; read the handoff at session start, check it against git, then rename it; keep the pending-decisions file.
+Main-thread rules for every session: trivial edits may be made directly; other work beyond ~3 quick reads goes to a background helper, with the skill loaded before editing helpers spawn. Forward corrections, read and relay conclusions, keep handoffs and pending decisions. Helpers ignore these orchestration rules; review commands run only in the reviewer.
 
 `hooks/session-start.md` is the plugin-only equivalent: the plugin's SessionStart hook prints it in place of the snippet. The two files hold the same rules and must stay in sync. Both name each skill in its by-hand and plugin form (`frantic` or `frantic:frantic`, `task-list` or `frantic:task-list`), so either file works with either install. They differ only in the heading, the "unless CLAUDE.md names another" clause on the pending-decisions path (hook text only), and the optional dashboard line (snippet only). When you change one, change the other.
 
 ### The AGENTS.md snippet
 
-Project conventions every helper loads: no code without a spec rule, written by a separate spec writer; minimal changes and YAGNI, which never covers tests, security, reliability or the scale the project needs; a regression test for each fix that fails without the fix; grep for every other instance of a pattern before reporting a fix; `/code-review` at `high` before handing back code, plus `/security-review` for security-sensitive areas. Fill in the test and check commands.
+Project conventions every helper loads: spec first; minimal changes and YAGNI without skimping on tests, security or reliability; regression tests that fail without the fix; search for every instance of a fixed pattern. Review commands run in the reviewer: `/code-review` at high for code (lower for typo, docs or test-only changes), plus `/security-review` where sensitive. Fill in test and check commands.
 
 ### Spec format
 
@@ -329,7 +333,7 @@ Rule IDs are never reused; if a rule is removed, leave its number out rather tha
 
 ### Spec checker
 
-`tools/check_specs.py` checks the spec format mechanically, so a code map can't drift from the code without a failing commit or test run. Standard library only, no network. Run it from the project root:
+`tools/check_specs.py` is a reference lint available for any repo. It checks format, existing files and symbols, and named tests; it does not prove behaviour or test coverage. A symbol mentioned only in a comment or string passes; a missing `docs/specs/` passes silently. Standard library only, no network. Run from the project root after installing:
 
 ```sh
 python scripts/check_specs.py            # working tree
@@ -342,7 +346,7 @@ What it enforces:
 2. **Rule definitions.** A rule is a column-0 line in the Behaviour section starting `- **<AREA>-<n>** ` (upper-case letters, a positive integer without leading zeros). Any other column-0 `- **` line there is a malformed definition. More than one Behaviour section, no Behaviour section, no rules, or an ID defined twice (in one file or across files) fails.
 3. **Code map table.** Exactly one table under `## Code map` with the header `| Rule | Code | Tests |` and a separator row; each row has three cells and one rule ID. A defined rule with no row, a row for an undefined rule, or two rows for one rule fails.
 4. **Code cell.** Backticked `path` or `path:symbol` refs (text in parentheses is ignored). The path must exist with exact case and no wildcards; a symbol must not be a line number (they drift) and must appear in the file as a whole identifier. Terraform addresses (`resource`, `data.`, `variable.`, `output.`, `module.`, `locals.`) are matched against their block openings.
-5. **Tests cell.** `manual: <reason>`, or backticked `tests/<file>.py::<test>` / `tests/<file>.py::<TestClass>::<test>` refs (a `[param]` suffix is ignored) naming a test pytest would collect, found by parsing the file with `ast` (helpers, nested functions and `def`s inside strings don't count).
+5. **Tests cell.** `manual: <reason>`, or backticked `<path>::<test name>` refs for any language, with exact-case existing files. Python keeps `tests/<file>.py::<test>` / `tests/<file>.py::<TestClass>::<test>` and optional `[param]`, checked by syntax tree (helpers, nested functions and strings do not count). Other files only need the last `::`-separated name to appear: a whole identifier, or a verbatim substring for names such as `renders the card`. Comments count there.
 6. **No placeholders.** "to be implemented" anywhere in a Code map fails.
 7. **Output.** One line per problem, `<spec file>: <rule ID or ->: <problem>`, in file-name order then file order; exit 1 with problems, otherwise print nothing and exit 0.
 8. **Wiring.** Run `--staged` from the pre-commit hook and a drift test from your suite (below). `tools/test_check_specs.py` has fixture-based unit tests for each failure kind and for `--staged`.
@@ -373,7 +377,7 @@ def test_specs_pass_the_spec_check():
     assert result.returncode == 0, result.stdout
 ```
 
-The Tests-cell rule only understands pytest. For another test runner, change `TEST_REF` and `test_ref_problem` in the checker.
+For example, `src/card.test.ts::renders the card` checks the file and name, without collecting or running the test.
 
 ## Customising
 
@@ -406,12 +410,12 @@ Start a new session afterwards. Specs under `docs/specs/` stay in your repos; th
 - **Helpers share your working tree.** No worktrees by default; file ownership and sequencing prevent conflicts. Don't edit the files a helper owns while it runs. Worktrees are covered in `reference.md`, and the skill asks before using them.
 - **`/rewind` doesn't undo helper edits.** The docs say rewind usually doesn't restore subagent edits. Git is the rollback; the ledger records the baseline hash.
 - **Queued messages arrive only between tool calls.** The skill keeps its own turns short so they land quickly, but a message sent while a long command runs waits for it.
-- **Cost.** At least three helpers per behaviour change (spec writer, implementer, reviewer), more for multi-part tasks. See "When it isn't".
+- **Cost.** The full path uses a writer, implementer and reviewer, more for multiple parts. The light path skips a writer unless a rule changes; trivial edits can stay in the main thread.
 - **Concurrency.** 20 concurrent subagents per session by default (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`); the skill waits rather than retrying when it hits the limit.
 - **Permission prompts from background helpers** surface in your main session and hold that helper until you answer. Protected paths (`.claude/`, `.git`, `.vscode`, `.husky`) usually prompt.
 - **Old helper IDs** may not be resumable in a fresh session, which is why the handoff records what a new helper would need.
 - **No browser.** For UI changes the helpers can't click through your app unless you give them a tool that can; ask for manual reproduction steps.
-- **The spec checker is Python- and pytest-specific** in its Tests-cell rule (see "Spec checker").
+- **The spec checker checks references, not behaviour.** Python test names get syntax-tree checks; other languages get file and name checks. Missing specs pass.
 - **Codex helpers can't be messaged mid-run.** See [Codex](#codex) for corrections, sandbox limits and model refreshes.
 - **Custom agents don't get the built-in `general-purpose` prompt.** A custom agent's system prompt is its definition body plus environment details, so the three definitions carry everything the role needs.
 
