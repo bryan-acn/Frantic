@@ -63,3 +63,9 @@ Entry format:
 - Root cause: I trusted a shell-quoting-sensitive check without cross-checking it.
 - Rule: count CR bytes with Python (`open(f,'rb').read().count(b'\r')`) against the git baseline, not with grep in a shell loop.
 - Caught by: self (Promoted: no)
+
+## 2026-11-02 New kit rule not applied to the session that added it
+- What happened: this session added the "checkpoint handoff as soon as helpers are running" trigger to SKILL.md section 8, then ran helpers for hours without writing one. The user noticed only that the README didn't mention the trigger.
+- Root cause: I treated edits to the kit as work on a document, not as rules that bind the running session, and never re-read the changed sections.
+- Rule: after changing the kit mid-session, re-read the changed sections and apply any new rule to the current session at once (here: write the checkpoint).
+- Caught by: self (Promoted: no)
