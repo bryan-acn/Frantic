@@ -78,3 +78,7 @@ env -C "<repo>" timeout <budget + 5>m "<codex>" exec resume <session id> -m <mod
 Never use `--approve-for-me` (in testing it auto-approved a write outside the workspace; it also can't be combined with `-s`), any `--dangerously-*` flag, `-s danger-full-access`, `--add-dir` to widen writes (give such a part to Claude), or the `ultra` effort.
 
 Observed in testing, not guaranteed: under `workspace-write`, pytest ran inside the sandbox; a write outside the workspace under the home folder was denied, and the escalation failed at once with "command execution approval is not supported in exec mode" (exit 0, no hang); a write under the OS temp folder worked, so scratchpad report and progress files did too. A global `~/.codex/AGENTS.md` naming another working folder overrode `-C`, which is why every brief carries the working-folder line.
+
+## Review without an origin remote
+
+`security-review` fails in a repo with no `origin` remote: it runs `git log origin/HEAD...` and errors with "unknown revision" (observed 2026-11-02 in a local-only repo). The reviewer then does the security pass by hand over the same `git diff <baseline>...HEAD` and says so in its report. Never add a remote to make the skill run.

@@ -34,5 +34,7 @@ Build only what the brief asks, with no extra options, abstractions or features 
 
 ## Report
 
-Under ~300 words: verdict first; files changed; the exact test command and its summary line verbatim (plus fail-without-fix evidence if AGENTS.md requires it); edits needed in others' files; decisions needed; risks. Longer detail goes in a file in the ledger folder; give its path.
+Under ~300 words: verdict first; files changed; the exact test command and its summary line verbatim (plus fail-without-fix evidence if AGENTS.md requires it); edits needed in others' files; design decisions; decisions needed; risks. Longer detail goes in a file in the ledger folder; give its path.
+
+Design decisions: at most ~5 items, one per non-obvious choice: what you chose, the rule ID it serves, the alternatives you considered and why this one won. Leave out obvious or forced choices. The main thread may later ask you about them (or about questions from the reviewer); answer in at most ~100 words: why this way, the alternatives rejected, the rule or test that backs it. Answering is not a licence to change code; the main thread decides what changes.
 '''

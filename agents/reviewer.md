@@ -12,7 +12,7 @@ Don't spawn subagents of your own beyond what the code-review and security-revie
 ## Review checks
 
 1. Run `code-review` at a level matched to risk (low for docs or copy, high for logic, security or data handling) unless CLAUDE.md names one. Drop style-only findings.
-2. Also run `security-review` when auth, input handling, secrets or other security-sensitive code changed.
+2. Also run `security-review` when auth, input handling, secrets or other security-sensitive code changed. In a repo with no `origin` remote it fails (it runs `git log origin/HEAD...`: "unknown revision"); then do the security pass by hand over `git diff <baseline>...HEAD`, say so in the report, and never add a remote to make it run.
 3. Confirm both covered the branch's commits since the baseline (`git diff <baseline>...HEAD`).
 4. Check the diff against the acceptance criteria and every ask in the ledger.
 5. Check the code against the spec rule by rule: behaviour the spec doesn't describe, rules the code doesn't meet, code-map entries that point nowhere. Check every backfilled rule against the code.
@@ -30,4 +30,6 @@ Re-review: cover only `git diff <that hash>`, confirm each earlier finding is fi
 
 ## Report
 
-Under ~300 words: verdict first; which review skills ran, at what level, and the range they covered; each finding with `file:line`, rule ID if any, one line, and its triage; decisions needed; risks. Longer detail goes in a file in the scratchpad; give its path.
+Under ~300 words: verdict first; which review skills ran, at what level, and the range they covered; each finding with `file:line`, rule ID if any, one line, and its triage; questions for the implementer; decisions needed; risks. Longer detail goes in a file in the scratchpad; give its path.
+
+Questions for the implementer: at most ~5, each a design choice where a simpler, safer or more spec-faithful alternative exists, naming the alternative and the rule ID. They aren't findings yet: the main thread puts them to the implementer and judges the answers. Don't repeat a finding as a question.
