@@ -28,6 +28,7 @@ License: TBD.
 | Spec checker | `tools/check_specs.py`, `tools/test_check_specs.py` | Keeps every spec's code map pointing at real code and tests |
 | Plugin packaging (plugin install only) | `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `hooks/hooks.json`, `hooks/session-start.md` | Not used when you install by hand. See [Plugin install](#plugin-install-not-available-under-our-managed-settings) |
 | Compaction handoff hook (optional) | `hooks/compaction-handoff.md`, the PostCompact entry in `hooks/hooks.json` | Step 6 after automatic compaction: wakes Claude to write a checkpoint handoff. By hand, see step 2 of [Install](#install) |
+| Codex-side port (optional) | `codex/skills/frantic/`, `codex/agents/frantic_*.toml` | The `frantic` skill and its three agents adapted for Codex as the main thread (its subagent mechanics, `apply_patch`, handoff under `~/.codex/frantic/`). Kept in sync with the Claude kit by hand. See step 8 of [Install](#install) |
 
 The kit works without the optional pieces (the AGENTS.md lines, spec templates and checker), but each one closes a gap: without the AGENTS.md lines nothing tells helpers working outside the skill to go spec first; without the checker a code map drifts silently.
 
@@ -179,6 +180,28 @@ cp frantic/tools/test_check_specs.py <repo>/tests/
 
 The docs say Claude Code picks up added or edited skills under `~/.claude/skills/` or `.claude/skills/` within the current session, but a top-level skills directory created after startup needs `/reload-skills`. CLAUDE.md changes apply from the next session. Start a new session, type `/` and look for `frantic` and `task-list`. Give it a task with two or more parts touching separate files: the main session should load the `frantic` skill on its own and spawn `spec-writer`, then `implementer`, then `reviewer`.
 
+### 8. The Codex-side port (optional)
+
+`codex/` holds the `frantic` skill and its three agents adapted for Codex as the main thread (Codex's subagent mechanics, `apply_patch`, a per-project handoff under `~/.codex/frantic/`). It is kept in sync with the Claude kit by hand, so it can lag behind. Skip it if you only use Claude Code.
+
+Before copying, check whether `~/.codex/skills/frantic` or `~/.codex/agents/frantic_*.toml` already exist. The commands below may overwrite them without asking. Leave out any you want to keep and compare them by hand. Copying also overwrites the installed `~/.codex/skills/frantic/learnings.md` and any entries added there; copy those entries aside first.
+
+macOS / Linux:
+
+```sh
+mkdir -p ~/.codex/skills ~/.codex/agents
+cp -R frantic/codex/skills/frantic ~/.codex/skills/
+cp frantic/codex/agents/*.toml ~/.codex/agents/
+```
+
+Windows (PowerShell):
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.codex\skills", "$HOME\.codex\agents" | Out-Null
+Copy-Item -Recurse frantic\codex\skills\frantic "$HOME\.codex\skills\"
+Copy-Item frantic\codex\agents\*.toml "$HOME\.codex\agents\"
+```
+
 ## Sharing it
 
 There is nothing to publish. Push the repo and send colleagues the clone URL; each of them clones it and follows [Install](#install).
@@ -309,7 +332,7 @@ Fork the repo and edit your copy, then copy the changed files again; or edit you
 - Model tiers and effort levels, for Claude and Codex (the tier table in section 4 of `skills/frantic/SKILL.md`; refresh the Codex model names from `~/.codex/models_cache.json` when they change), and the reviewer's `effort` (frontmatter of `agents/reviewer.md`); the `code-review` level rule is in the reviewer's checks.
 - Time budgets (section 4 of the skill) and the ~300-word report limit (the report section of each agent).
 - The spec location and format (`agents/spec-writer.md`). Keep the spec README, the checker and the AGENTS.md lines in step.
-- The readable-names examples (`agents/implementer.md` and `agents/reviewer.md`), to match your language's conventions.
+- The readable-names examples (`agents/implementer.md` and `agents/reviewer.md`, and the Codex copies `codex/agents/frantic_implementer.toml` and `codex/agents/frantic_reviewer.toml`), to match your language's conventions.
 - The handoff path and length (section 8 of the skill). If you change the path, change it in the CLAUDE.md snippet (and your `~/.claude/CLAUDE.md`) and in `hooks/session-start.md` too.
 - The main-thread rules: `templates/CLAUDE.md.snippet`, kept in sync with its plugin-only twin `hooks/session-start.md` (see above).
 - The pending-decisions path, in your CLAUDE.md.
@@ -323,6 +346,7 @@ Removing the spec writer or the approval gate changes the workflow's core guaran
 2. Remove the Frantic conventions from any project's AGENTS.md or CLAUDE.md.
 3. Delete `handoff.md`, `handoff-<date>.md` and `handoff-files/` from the folders under `~/.claude/projects/`, and `~/.claude/pending-decisions.md`, if you no longer want them.
 4. In a repo that used the checker, remove the pre-commit hook line, `scripts/check_specs.py` and its tests.
+5. If you installed the Codex port, delete `~/.codex/skills/frantic/`, `~/.codex/agents/frantic_*.toml` and `~/.codex/frantic/` (the per-project handoffs).
 
 Start a new session afterwards. Specs under `docs/specs/` stay in your repos; they are ordinary files.
 

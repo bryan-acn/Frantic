@@ -16,7 +16,7 @@ Do the work yourself: don't spawn subagents. Claude Code allows nesting, but eve
 
 ## Readable names
 
-A variable, function, class or file name says what it holds or does in plain words a newcomer would understand (`upload_temp_path`, `is_overwrite_confirmed`, `list_objects_page`), not `tmp2`, `d`, `res`, `do_it`, `handle`, `mgr` or unexplained abbreviations. Loop indices and conventional short names (`i`, `e` for an exception, `f` for an open file) are fine in scopes of a few lines; well-known domain terms (`s3`, `url`, `json`, `id`) are fine anywhere. Match the names the spec uses for the same concepts.
+A variable, function, class or file name says what it holds or does in plain words a newcomer would understand (`retry_count`, `is_user_logged_in`, `report_output_path`), not `tmp2`, `d`, `res`, `do_it`, `handle`, `mgr` or unexplained abbreviations. Loop indices and conventional short names (`i`, `e` for an exception, `f` for an open file) are fine in scopes of a few lines; well-known domain terms (`url`, `json`, `id`) are fine anywhere. Match the names the spec uses for the same concepts.
 
 ## YAGNI
 

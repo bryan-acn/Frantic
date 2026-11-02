@@ -102,8 +102,9 @@ What changed, which files, spec files and rule IDs added or changed, test and ch
 
 ## 8. Handoff: end of day and after compaction
 
-Two triggers:
+Three triggers:
 - The user says they're off for the day, signing off or wrapping up: do steps 1 to 4.
+- Helpers are running (a session can end without warning): write a checkpoint with steps 2 to 4 as soon as they start, and refresh it when the ledger changes (new decision, helper reported, commit).
 - The compaction hook wakes you after an automatic compaction (idle or context limit; the user may be away): a checkpoint. Do steps 2 to 4 only, from the ledger and the compaction summary; helpers keep running, and their in-progress lines say they were still running at the checkpoint.
 
 1. Ask running Claude helpers for a status under 50 words; for a Codex helper, which can't be messaged, read its progress file and whether its shell is still running instead. Let any that are nearly done finish; TaskStop the rest after checking `git status --short` for partial edits in their files. Run the project's end-of-day steps from CLAUDE.md or AGENTS.md only if the user asked (e.g. stopping a dev environment).
