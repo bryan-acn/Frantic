@@ -4,7 +4,7 @@ End of day only (SKILL.md section 8, step 4). A Codex critic proposes changes to
 
 Codex: the ledger's path; if it says none or has no Codex line, run the section 1 check now, ignoring a repo's opt-out (the critic gets none of that repo's material). No Codex: skip.
 
-Digest. `<today>` is `YYYY-MM-DD`, `<project folder>` is `~/.claude/projects/<project slug>/`. Build it in one shell call so the main thread never reads its parts, with one `git log` line per repo the ledgers or handoffs name:
+Digest. First, opt-outs: run `grep -l 'Codex: none (repo opts out)' "<project folder>"/handoff-files/frantic-*.md`; if anything matches, skip the review, because the digest covers the whole project folder and can't leave one repo out. `<today>` is `YYYY-MM-DD`, `<project folder>` is `$HOME/.claude/projects/<project slug>` (not `~`, which doesn't expand inside the quotes below). Build it in one shell call so the main thread never reads its parts, with one `git log` line per repo the ledgers or handoffs name:
 
 ```sh
 { printf '# Handoffs\n'; find "<project folder>" -maxdepth 1 -name 'handoff*.md' -newermt "<today>" -print -exec cat {} \;
@@ -15,7 +15,7 @@ Digest. `<today>` is `YYYY-MM-DD`, `<project folder>` is `~/.claude/projects/<pr
 } > "<scratchpad>/eod-digest.md"
 ```
 
-Section 8 step 2 copied this session's ledger to `handoff-files/`, so the ledgers line finds it. The `00:00` matters: a bare date in `--since` takes the current time of day. The metrics script prints numbers only, no content. Leave out all material from a repo whose ledger says `Codex: none (repo opts out)`: its handoffs, ledger, project learnings, commits and metrics. If what's left shows no incident, skip.
+Section 8 step 2 copied this session's ledger to `handoff-files/`, so the ledgers line finds it. The `00:00` matters: a bare date in `--since` takes the current time of day. The metrics script prints numbers only, no content. If the digest shows no incident, skip.
 
 Critic brief. Write `<scratchpad>/codex-critic-task.md`:
 
@@ -31,9 +31,13 @@ Build the full brief and run it (the model and effort are the deep tier of SKILL
 timeout 30m "<codex>" exec -C "<skill dir>" --skip-git-repo-check -s read-only -m gpt-6-astra -c model_reasoning_effort=high --json -o "<scratchpad>/codex-critic-report.md" - < "<scratchpad>/codex-critic-brief.md" > "<scratchpad>/codex-critic.jsonl" 2> "<scratchpad>/codex-critic.err"
 ```
 
-The definitions go in the brief because a read outside `-C` under `read-only` wasn't tested. Once the shell is running, grep the session ID and add a next-steps line to the handoff: `Claude: finish the self-improvement review (self-review.md): Codex session <id>, report <path>`.
+The definitions go in the brief, and the brief's file list is the only read limit: `read-only` blocks writes, not reads (on 2026-11-02 a `read-only` run read `~/.claude/CLAUDE.md`, outside its `-C`). Once the shell is running, grep the session ID and add a next-steps line to the handoff: `Claude: finish the self-improvement review (self-review.md): Codex session <id>, report <path>`.
 
-Interrogation, one round, once the critic's shell exits; a later session first checks that no `codex.exe` from it still runs (`reference.md`, Codex helpers). Read only the report; no proposals means nothing to file. Write `<scratchpad>/codex-critic-followup-2.md`: for each proposal, why it beats leaving the kit as it is, what it could break, and whether a smaller cut would do; if the old scratchpad is gone, restate each proposal first; write no files. Then:
+Interrogation, one round, once the critic's shell exits; a later session first checks that no `codex.exe` from it still runs (`reference.md`, Codex helpers). Read only the report; no proposals means nothing to file. Write `<scratchpad>/codex-critic-followup-2.md` with this text:
+
+> For each proposal: why it beats leaving the kit as it is, what it could break, and whether a smaller cut would do. If your earlier report is gone, restate each proposal first. Write no files.
+
+Then:
 
 ```sh
 env -C "<skill dir>" timeout 15m "<codex>" exec resume <session id> --skip-git-repo-check -m gpt-6-astra -c model_reasoning_effort=high -c sandbox_mode=read-only --json -o "<scratchpad>/codex-critic-report-2.md" - < "<scratchpad>/codex-critic-followup-2.md" > "<scratchpad>/codex-critic-2.jsonl" 2> "<scratchpad>/codex-critic-2.err"

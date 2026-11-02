@@ -96,7 +96,7 @@ The sandbox observations above are test results, not guarantees. For exact comma
 - Tasks with two or more parts touching separate files (route plus UI plus tests, a migration plus its callers).
 - Longer work where you want to keep talking to Claude while it runs.
 - Projects where you want behaviour written down as testable rules that a later reader can check.
-- Small behaviour changes (one part, at most two files and two rules, no security rule, invariant or protected path), through the [light path](#the-frantic-skill): the usual Codex check, a ledger of the baseline and your decisions, a `low`-effort writer only when a rule changes or the area has no spec, one implementer (Codex when available), the suite and spec check, a local commit and a `medium`-effort review.
+- Small behaviour changes (one part, at most two files and two rules, no security rule, invariant or protected path), through the [light path](#the-frantic-skill): the usual Codex check, a ledger of the baseline, the part's Helpers line and your decisions, a `low`-effort writer only when a rule changes or the area has no spec, one implementer (Codex when available), the suite and spec check, a local commit and a `medium`-effort review.
 
 ### When it isn't
 
@@ -267,7 +267,7 @@ There is nothing to publish. Push the repo and send colleagues the clone URL; ea
 
 **Triggers.** In practice it loads through the routing line (see "How the pieces fit") or when you type `/frantic`. Its description also matches when you ask it to orchestrate, delegate or parallelise work, or give it a task with two or more parts touching separate files (e.g. "add the API route, the UI form and tests"). It also triggers when you say you're off for the day, signing off or wrapping up, to write the handoff. To invoke it explicitly, type `/frantic` followed by the task.
 
-**Small task.** One part, at most two files and two rules, with no security rule, invariant or protected path, takes the light path: a ledger of only the baseline (`Base`, `Stash` if any, `git status --short`), the Codex line and your decisions; the usual Codex check, with the part going to Codex when available; a writer at `low` only for a rule change, a missing rule or an area with no spec (approval still applies); one implementer filling its code-map cells; main-thread suite, spec check and local commit; reviewer at `medium`, with the acceptance criteria and your asks in its brief; no interrogation or checkpoint. Trivial edits can stay in the main thread with a focused check.
+**Small task.** One part, at most two files and two rules, with no security rule, invariant or protected path, takes the light path: a ledger of only the baseline (`Base`, `Stash` if any, `git status --short`), the Codex line, the part's Helpers line and your decisions; the usual Codex check, with the part going to Codex when available; a writer at `low` only for a rule change, a missing rule or an area with no spec (approval still applies); one implementer filling its code-map cells; main-thread suite, spec check and local commit; reviewer at `medium`, with the acceptance criteria and your asks in its brief; no interrogation or checkpoint. Trivial edits can stay in the main thread with a focused check.
 
 **A run, step by step.** Example: "Add a `--dry-run` flag to the `sync` command that prints what would change, and show it on the web status page."
 
