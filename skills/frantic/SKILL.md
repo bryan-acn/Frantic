@@ -85,7 +85,7 @@ Each brief carries only the task-specific parts; the implementer's definition ho
 - Edits outside its files (`git status --short` against the map): ask the owner or the user; don't revert by hand.
 - Conflicting reports: settle with one grep or test, never by picking the surer-sounding one.
 - `Concurrent subagent limit reached`: don't retry; start the part when another helper finishes.
-- Codex helpers have no SendMessage. Read only the `-o` report, plus the last ~20 lines of the `.err` file on a nonzero exit; never the JSONL. A correction, or a stuck run past its budget: TaskStop its shell, check `git status --short` for partial edits in its files, then resume its session with the correction or respawn (`reference.md`, Codex helpers). A report saying a write or command was denied means the part needs Claude: hand it to a `frantic:implementer`, don't rerun it with wider permissions.
+- Codex helpers have no SendMessage. Read only the `-o` report, plus the last ~20 lines of the `.err` file on a nonzero exit; never the JSONL. A correction: don't TaskStop it, which doesn't stop Codex on Windows; let it finish, then resume its session with the correction. A stuck run past its budget: ask the user to end it, or wait it out (`reference.md`, Codex helpers). Then check `git status --short` for partial edits in its files and resume or respawn. A report saying a write or command was denied means the part needs Claude: hand it to a `frantic:implementer`, don't rerun it with wider permissions.
 
 ## 6. Integrate, freeze, review
 
