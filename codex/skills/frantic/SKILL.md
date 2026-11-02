@@ -55,7 +55,7 @@ Then split:
 
 ## 4. Spawn
 
-Spawn one `frantic_implementer` per part, all in the same request so they run in parallel. Don't override the model. Set reasoning effort per spawn: `low` for lookups and mechanical edits, the default for implementation (the reviewer's agent file sets `high`). Record each thread label.
+Spawn one `frantic_implementer` per part, all in the same request so they run in parallel. Don't override the model yet: Codex's subagent docs list `model` as an agent-file key and per-spawn overrides may depend on `expose_spawn_agent_model_overrides`, but neither has been tested here, so model tiers wait for a live spawn test. Set reasoning effort per spawn: `low` for lookups and mechanical edits, the default for implementation (the reviewer's agent file sets `high`). Record each thread label.
 
 Each brief carries only the task-specific parts; the agent file holds the rest:
 - First line: "First read `~/.codex/agents/frantic_implementer.toml` and follow its `developer_instructions`."
@@ -100,7 +100,7 @@ What changed, which files, spec files and rule IDs added or changed, test and ch
 Triggers:
 - The user says they're off for the day, signing off or wrapping up: do steps 1 to 4.
 - Helpers are running (a session can end without warning): write a checkpoint with steps 2 to 4 as soon as they start, and refresh it when the ledger changes (new decision, helper reported, commit).
-- Context was compacted (the thread starts with a compaction summary), automatically or not: write a checkpoint with steps 2 to 4 from the ledger and the summary before continuing. Helpers keep running; their in-progress lines say they were still running at the checkpoint. I found no Codex hook that wakes the thread after compaction (not verified, not invented), so this relies on you noticing the summary and on the checkpoint above, which already covers a session that dies mid-run.
+- Context was compacted (the thread starts with a compaction summary), automatically or not: write a checkpoint with steps 2 to 4 from the ledger and the summary before continuing. Helpers keep running; their in-progress lines say they were still running at the checkpoint. Codex has a `PostCompact` hook (matcher `manual` or `auto`) and a `SessionStart` hook whose `source` is `compact`, which can inject context after compaction. Nothing documented wakes an idle thread, so an unattended thread still relies on you noticing the summary and on the checkpoint above, which already covers a session that dies mid-run.
 
 1. Ask running helpers for a status under 50 words. Let any that are nearly done finish; close the rest after checking `git status --short` for partial edits in their files. Run the project's end-of-day steps from `AGENTS.md` only if the user asked.
 2. Write `~/.codex/frantic/<project slug>/handoff.md` (slug as in section 0), outside the repo so it's never committed, replacing any older one. Keep it under ~60 lines, no secrets:

@@ -56,7 +56,7 @@ Entry format:
 - What happened: when the last implementer reported, I made a fix myself, started the full test run as a background shell, and held every integration step (code map, cleanup, review) until it finished. The user saw no helpers running and asked where the work was.
 - Root cause: I treated the integration steps as one sequence, without checking which of them actually depended on the run's result.
 - Rule: when a helper reports, dispatch at once every next step that doesn't depend on a pending result. Hold back only the ones that do, and tell the user what is running, including background shells, which don't show in the helper list.
-- Caught by: user (Promoted: no)
+- Caught by: user (Promoted: SKILL.md §5)
 
 ## 2026-11-02 CR check with grep in a shell loop gave false positives
 - What happened: a `grep -c $'\r'` inside a Git Bash for-loop reported a CR on every line of six files, while a Python byte count showed 0 CR.

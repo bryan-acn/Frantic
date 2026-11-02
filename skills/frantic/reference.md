@@ -63,6 +63,7 @@ Run it as a background shell command (it notifies on exit). Read-only scouting u
 timeout <budget + 5>m "<codex>" exec -C "<repo>" -s workspace-write -m <model> -c model_reasoning_effort=<effort> --json -o "<scratchpad>/codex-<part>-report.md" - < "<scratchpad>/codex-<part>-brief.md" > "<scratchpad>/codex-<part>.jsonl" 2> "<scratchpad>/codex-<part>.err"
 ```
 
+- A scout or run whose `-C` folder isn't a git repo needs `--skip-git-repo-check` (a flag in `codex exec --help`). A scout run outside a repo without it failed with "Not inside a trusted directory and --skip-git-repo-check was not specified"; with the flag it worked.
 - `-` reads the prompt from stdin; `-o` writes the agent's last message, which is the report; `-c` parses its value as TOML and falls back to a raw string.
 - Session ID: `grep -m1 -o '"thread_id":"[^"]*"' "<scratchpad>/codex-<part>.jsonl"` (the first line is `{"type":"thread.started","thread_id":"<uuid>"}`). That grep is the only read of the JSONL. No `thread_id` (e.g. a usage error, which left the JSONL empty in testing) means no session started: fix the command and respawn; there is nothing to resume.
 - Exit 0 doesn't mean the part worked: a denied write or a failed approval still exits 0, and the report says what happened. Exit 124 is `timeout` killing it. Whether `timeout` or TaskStop also stops Codex's child processes on Windows is unverified; check `git status --short` before respawning.

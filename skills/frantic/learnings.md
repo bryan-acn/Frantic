@@ -38,7 +38,7 @@ Entry format:
 - What happened: the previous session hit the spend limit with four helpers running. No handoff existed, so the next session rebuilt its state from the transcript and scratchpad.
 - Root cause: the handoff was written only when the user signed off, and a cutoff gives no warning.
 - Rule: write a checkpoint handoff as soon as helpers are running, and refresh it when the ledger's state changes (new decision, helper reported, commit).
-- Caught by: user (Promoted: no; SKILL.md §8 now covers the checkpoint after automatic compaction, but not a cutoff with no compaction)
+- Caught by: user (Promoted: SKILL.md §8)
 
 ## 2026-10-29 Python rewrite turned LF files into CRLF
 - What happened: a `read_text`/`write_text` edit script on Windows rewrote LF files in the kit repo and the installed skill as CRLF.
