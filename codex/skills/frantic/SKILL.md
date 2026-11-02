@@ -34,6 +34,7 @@ Before the first spawn, create `frantic-<repo name>-<YYYYMMDD-HHMM>.md` in `%TEM
 - Baseline: `git status --short` and the hash from `git stash create` (`HEAD` if it prints nothing). It writes an unreferenced commit of tracked changes and leaves the working tree, index and stash list untouched, so it's safe in a shared tree; it skips untracked files, which is why the status goes in too. Git is the rollback for helper edits.
 - Ownership map: part, files, owner.
 - Helpers: thread label, part, reasoning effort, time budget, status (running, reported, consumed, failed, closed), last report consumed.
+- Interrogation verdicts (section 6): question, rule ID, keep, change or spec gap.
 - User decisions and boundaries for this task, verbatim (e.g. "don't push", figures, chosen wording).
 
 Update it on every spawn, report and decision. After compaction or resume, re-read it before acting. Durable decisions: propose adding them to the project's `AGENTS.md` (helpers don't see this chat).
@@ -86,8 +87,9 @@ Each brief carries only the task-specific parts; the agent file holds the rest:
 2. In parallel:
    - Run the full suite yourself; keep only the summary line.
    - Spawn one `frantic_reviewer`. Its brief: the first-line instruction to read its agent file, the baseline hash, the ledger path, the spec files and rule IDs.
-3. Send real findings to the owning helper, each with a regression test and an instruction to grep for and fix every other instance of the same pattern. Push back on findings that contradict a user decision and tell the user. Rerun the suite after fixes.
-4. Re-review at most once, and only if fixes changed behaviour beyond the finding's lines. Record a `git stash create` hash before the fixes; the re-review covers only `git diff <that hash>` and gets the earlier findings, so it confirms they're fixed instead of starting over. Then report what remains instead of looping.
+3. Interrogate the owning implementer, one round, before sending findings. Skip it for low-effort mechanical parts. Ask at most 5 questions per part: the reviewer's "Questions for the implementer" plus your own picks from the implementer's "Design decisions". Send them to the implementer's thread (the earlier thread if still open, else a fresh `frantic_implementer` whose brief carries the questions, its earlier design decisions and the spec rule IDs). Each answer: why this way, the alternatives rejected, the rule or test that backs it, in at most ~100 words, with no code changes while answering. Judge each answer against the spec and record a verdict in the ledger: keep (the spec justifies it); change (it becomes a finding for step 4, with a regression test); spec gap (to the spec writer, and the approval gate of section 3 applies if behaviour changes). Settle a disputed fact with one grep or test, not by taking the surer-sounding side.
+4. Send real findings, including interrogation verdicts of change, to the owning helper, each with a regression test and an instruction to grep for and fix every other instance of the same pattern. Push back on findings that contradict a user decision and tell the user. Rerun the suite after fixes.
+5. Re-review at most once, and only if fixes changed behaviour beyond the finding's lines. Record a `git stash create` hash before the fixes; the re-review covers only `git diff <that hash>` and gets the earlier findings, so it confirms they're fixed instead of starting over. Then report what remains instead of looping.
 
 For any security rule or fix, the plan includes behaviour probes with the standard payloads for its CWE plus a benign-input check before it's called done. Compiling proves syntax only.
 

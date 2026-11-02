@@ -1,6 +1,6 @@
 # Frantic
 
-Frantic is a way of working with Claude Code: three helper agents, two skills and a block of user-level rules for your `~/.claude/CLAUDE.md`, plus optional spec templates, AGENTS.md rules and a spec checker, that together keep the main conversation free while background helpers do the work, spec first, and hand back reviewed changes. If the Codex CLI is installed and signed in, the grunt work (implementation parts, mechanical edits, fix-ups, read-only scouting) goes to Codex, and Claude keeps the spec, orchestration, review and final validation; without Codex, Claude does all of it. You install it by hand, by copying files into `~/.claude` (see [Install](#install)). The repo is also packaged as a Claude Code plugin, but our managed settings block that route; see [Plugin install](#plugin-install-not-available-under-our-managed-settings).
+Frantic is a way of working with Claude Code: three helper agents, two skills and a block of user-level rules for your `~/.claude/CLAUDE.md`, plus optional spec templates, AGENTS.md rules and a spec checker, that together keep the main conversation free while background helpers do the work, spec first, and hand back reviewed changes. It can also use [Codex](#codex) for helpers or as the main thread. You install it by hand, by copying files into `~/.claude` (see [Install](#install)). The repo is also packaged as a Claude Code plugin, but our managed settings block that route; see [Plugin install](#plugin-install-not-available-under-our-managed-settings).
 
 License: TBD.
 
@@ -9,11 +9,11 @@ License: TBD.
 1. **One main thread that never blocks.** The main conversation only talks to you and dispatches. Anything longer than a few quick reads goes to a background helper; Claude says in one line who is doing what and ends its turn, so you can add to or correct the instruction while work runs.
 2. **Spec first.** Behaviour is written down as numbered, testable rules in `docs/specs/<area>.md` by a separate spec-writer helper before any code. Changes you'd notice wait for your yes on the rule diff. No code for behaviour no rule describes.
 3. **One owner per file.** Work is split by context; every file has exactly one helper that may edit it, and parts that share a file run in sequence.
-4. **Frozen-tree review.** When every part has reported, the tree is frozen and committed locally on the feature branch, the full test suite runs, and a review helper runs `/code-review` (plus `/security-review` where it matters) and checks the code against the spec rule by rule.
+4. **Frozen-tree review.** When every part has reported, the tree is frozen and committed locally on the feature branch, the full test suite runs, and a review helper runs `/code-review` (plus `/security-review` where it matters) and checks the code against the spec rule by rule. Before any fixes, the orchestrator interrogates each implementer once on its design choices and judges whether each is really the best fit for the spec.
 5. **A pending-decisions list.** Everything waiting on you goes in one file, so asks don't get lost in scrollback while several helpers run. "task list" shows it.
 6. **An end-of-day handoff.** "I'm off for the day" writes a short handoff outside the repo; the next session reads it first, checks it against git, and carries on.
 7. **A learnings log in two places.** Every caught mistake gets a root cause and a rule, read before the session's first brief so the same mistake isn't repeated. Lessons that would apply in any repo go in the global `skills/frantic/learnings.md`; lessons that only apply to one repo, and the project detail behind a general lesson, go in that project's `~/.claude/projects/<project slug>/learnings.md`.
-8. **Model tiers, and Codex when it's there.** Each part gets a tier: light (lookups, renames, mechanical edits), standard (implementation) or deep (hard debugging). On Claude, light and standard run on Sonnet; deep, the spec writer, the reviewer and parts touching a security invariant inherit the session's model. On Codex, each tier names a model and reasoning effort, passed on every call.
+8. **Model tiers, and Codex when it's there.** Each part gets a light, standard or deep tier; see [Codex](#codex) for both model mappings and helper routing.
 
 ## The pieces
 
@@ -21,14 +21,14 @@ License: TBD.
 | --- | --- | --- |
 | User-level rules (required) | `templates/CLAUDE.md.snippet` | Step 1 in every session, the routing line to the skill, reading the handoff at session start, the pending-decisions file. Appended to `~/.claude/CLAUDE.md` |
 | Helper agents | `agents/spec-writer.md`, `agents/implementer.md`, `agents/reviewer.md` | The fixed rules of each role: shared tree, readable names, YAGNI, no commit unless authorised, stop on a denied call, report format; the spec format for the writer; the review checks for the reviewer |
-| `frantic` skill | `skills/frantic/` | Steps 1-4 and 6 for a coding task: ledger, spec writer, approval gate, split, spawning the agents, freeze, review, report, handoff. `learnings.md` logs the main thread's caught mistakes that would apply in any repo, with a root cause and a rule; it and the project's own `~/.claude/projects/<project slug>/learnings.md` (repo-only lessons, created when the first one is caught) are read before the first brief of a session. Repeated global causes get promoted into `SKILL.md`, repeated project ones into a proposal for the repo's AGENTS.md or CLAUDE.md. `reference.md` holds the Codex command, flags and failure handling |
+| `frantic` skill | `skills/frantic/` | Steps 1-4 and 6 for a coding task: ledger, spec writer, approval gate, split, spawning the agents, freeze, review, report, handoff. `learnings.md` logs the main thread's caught mistakes that would apply in any repo, with a root cause and a rule; it and the project's own `~/.claude/projects/<project slug>/learnings.md` (repo-only lessons, created when the first one is caught) are read before the first brief of a session. Repeated global causes get promoted into `SKILL.md`, repeated project ones into a proposal for the repo's AGENTS.md or CLAUDE.md. See [Codex](#codex) for CLI helpers |
 | `task-list` skill | `skills/task-list/` | Step 5: shows the pending-decisions file as a numbered list and applies your answers |
 | Project-level rules | `templates/AGENTS.md.snippet` | Step 2 and the review rules as project conventions every helper loads |
 | Spec templates | `templates/docs/specs/` | The spec format, with a worked example area |
 | Spec checker | `tools/check_specs.py`, `tools/test_check_specs.py` | Keeps every spec's code map pointing at real code and tests |
 | Plugin packaging (plugin install only) | `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `hooks/hooks.json`, `hooks/session-start.md` | Not used when you install by hand. See [Plugin install](#plugin-install-not-available-under-our-managed-settings) |
 | Compaction handoff hook (optional) | `hooks/compaction-handoff.md`, the PostCompact entry in `hooks/hooks.json` | Step 6 after automatic compaction: wakes Claude to write a checkpoint handoff. By hand, see step 2 of [Install](#install) |
-| Codex-side port (optional) | `codex/skills/frantic/`, `codex/agents/frantic_*.toml` | The `frantic` skill and its three agents adapted for Codex as the main thread (its subagent mechanics, `apply_patch`, handoff under `~/.codex/frantic/`). Kept in sync with the Claude kit by hand. See step 8 of [Install](#install) |
+| Codex-side port (optional) | `codex/skills/frantic/`, `codex/agents/frantic_*.toml` | Frantic with Codex as the main thread; see [Codex](#codex) and step 8 of [Install](#install) |
 
 The kit works without the optional pieces (the AGENTS.md lines, spec templates and checker), but each one closes a gap: without the AGENTS.md lines nothing tells helpers working outside the skill to go spec first; without the checker a code map drifts silently.
 
@@ -42,6 +42,54 @@ The kit works without the optional pieces (the AGENTS.md lines, spec templates a
 - **To force it,** type `/frantic` followed by the task.
 - **Routing is reliable, not mechanical.** The snippet guarantees the routing line is in context; whether Claude follows it depends on the model, which it usually does (in a test of the by-hand install, the main session loaded the skill on its own and spawned `spec-writer`, then `implementer`, then `reviewer`). If a session delegates without the skill, type `/frantic` or remind Claude of the rule.
 
+## Codex
+
+### Two ways to use it
+
+With Claude as the main thread, Codex CLI helpers are automatic when detected. Once per session, before the first spawn, the skill checks PATH for `codex`, falling back to the newest OpenAI VS Code extension's copy, then requires `codex login status` to exit 0 with `Logged in` in its output. Without a usable Codex, Claude does all the work. A repo opts out by saying not to use Codex in its CLAUDE.md or AGENTS.md.
+
+For Codex as the main thread, install the separate port in `codex/` using [install step 8](#8-the-codex-side-port-optional).
+
+In a Claude-led run:
+
+| Who | Work |
+| --- | --- |
+| Claude | Spec writer, approval gate, split, ledger, integration, review and final validation |
+| Codex | Implementation parts, mechanical edits, integration fix-ups and read-only scouts |
+| Always Claude | Parts touching an invariant or security rule in CLAUDE.md or AGENTS.md; protected paths (`.claude/`, `~/.claude/`, `.git`, `.vscode`, `.husky`); anything outside the repo; Claude-only skills or tools |
+
+Delegating sends repo contents to OpenAI under your Codex sign-in. Check your organisation's policy first.
+
+### Model tiers
+
+The Claude-led skill's section 4 maps each part to these models and efforts:
+
+| Tier | For | Claude (`model`, `effort` per Agent call) | Codex (`-m`, `model_reasoning_effort`) |
+| --- | --- | --- | --- |
+| light | lookups, renames, mechanical edits | `sonnet`, `low` | `gpt-6-luna`, `low` |
+| standard | implementation, fix-ups | `sonnet`, unset | `gpt-6.1-sol`, `medium` |
+| deep | hard debugging only | no override | `gpt-6-astra`, `high` |
+
+The spec writer, reviewer and security-invariant parts inherit Claude's main model; the reviewer sets `high` effort. Codex model names were recorded on 2026-11-02. Refresh them from the listed models in `~/.codex/models_cache.json` and update section 4 of `skills/frantic/SKILL.md`. Every CLI helper call passes its model explicitly. Never use `ultra` effort: it delegates to its own agents, breaking the helper's no-subagents rule.
+
+The Codex main-thread port waits for a live spawn test before using model tiers. It currently sets `low` reasoning effort for lookups and mechanical edits, the default for implementation, and `high` in the reviewer agent file.
+
+### Safety and reports
+
+Editing helpers use only `-s workspace-write`; read-only scouts use `-s read-only`. An outside-workspace write under the home folder was denied in testing, and escalation failed immediately because exec mode cannot ask for command approval. OS temp writes worked. Never use `--approve-for-me`, any `--dangerously-*` flag, `-s danger-full-access` or `--add-dir` to widen writes; give parts needing broader writes to Claude. A run outside a git repo needs `--skip-git-repo-check`.
+
+The main thread reads only the final message written by `-o`, grepping the JSONL only for `thread_id`; on a nonzero exit it also reads the last roughly 20 stderr lines. Codex runs cannot receive messages: stop a run before sending corrections through `codex exec resume`, or respawn it. Exit 0 alone does not prove success; a denied write can still exit 0, so read the report.
+
+### What's unverified
+
+The reference's Codex checks used codex-cli 0.164.0-alpha on Windows on 2026-11-02. These remain unverified or were not re-checked:
+
+- Extension binary locations on other platforms, the logged-out login-status exit code, and the error text when an account lacks a requested model.
+- Whether `-o` writes the report under `read-only`, and the convention that Codex loads AGENTS.md rather than CLAUDE.md. Briefs explicitly request CLAUDE.md when it holds the repo's rules.
+- Whether `timeout` or TaskStop also stops child processes on Windows, and whether resume preserves the working folder and sandbox through the documented overrides. Check git status against the assigned files afterwards.
+
+The sandbox observations above are test results, not guarantees. For exact commands, model refresh steps and failure handling, see [Codex helpers in reference.md](skills/frantic/reference.md#codex-helpers).
+
 ## When it's worth it
 
 - Tasks with two or more parts touching separate files (route plus UI plus tests, a migration plus its callers).
@@ -51,7 +99,7 @@ The kit works without the optional pieces (the AGENTS.md lines, spec templates a
 ### When it isn't
 
 - Small tasks. A one-line fix still costs a spec writer (unless behaviour doesn't change), an implementer and a reviewer, each with its own context window. Ask Claude directly instead.
-- Tight token budgets. Frantic deliberately trades tokens for wall-clock time and a small main context. Each helper loads your CLAUDE.md files and re-reads the code it needs, so a run spends several times the tokens of doing the same work in the main thread. With Codex, the implementation tokens come out of your Codex account instead of Claude's.
+- Tight token budgets. Frantic deliberately trades tokens for wall-clock time and a small main context. Each helper loads your CLAUDE.md files and re-reads the code it needs, so a run spends several times the tokens of doing the same work in the main thread. See [Codex](#codex) for delegation under your Codex sign-in.
 - Repos without git. The baseline, rollback and review steps all rely on git.
 
 ## Prerequisites
@@ -61,7 +109,7 @@ The kit works without the optional pieces (the AGENTS.md lines, spec templates a
 - Write access to your own `~/.claude` folder (skills, agents and CLAUDE.md). No admin, Python or Node needed for the install itself.
 - On Windows, Git Bash if you want the skill to use the Monitor tool (the docs say Monitor is only available on Windows when Git Bash is installed).
 - For the spec checker: Python 3.9 or later (standard library only); pytest to run its tests.
-- Optional: the Codex CLI, signed in (`codex login status`). The skill looks for `codex` on PATH, then for the copy inside the OpenAI VS Code extension, once per session. Without it, Claude does all the work. Delegating sends repo contents to OpenAI: check your organisation's policy on that before you sign in, and a repo whose CLAUDE.md or AGENTS.md says not to use Codex is skipped. Its commands run in the Bash tool, so on Windows it needs Git Bash. Tested with codex-cli 0.164.0-alpha on Windows; see "Codex helpers" in `skills/frantic/reference.md` for what was verified and what wasn't.
+- Optional: the Codex CLI, signed in, and Git Bash on Windows for its Bash tool commands; see [Codex](#codex) for detection, policy and verification limits.
 - A project CLAUDE.md (or AGENTS.md) that lists your test commands (including how to run one test file), the lint/format checks to run before handing work back, and any invariants or security rules that must not be weakened. Helpers load CLAUDE.md automatically, so these apply to every helper without being repeated in each brief.
 
 ### Claude Code features it relies on
@@ -222,12 +270,14 @@ There is nothing to publish. Push the repo and send colleagues the clone URL; ea
 2. **Spec writer.** One background `spec-writer` reads the code and updates `docs/specs/sync.md` (and, say, `docs/specs/web-status.md`) with new or changed numbered rules. It edits no code. If an area has no spec yet, it backfills one from the code first and lists anything that looks like a bug as an open question.
 3. **Approval gate.** Because this is a new feature, Claude shows you the rule diff (each rule ID with one line) and the open questions, and waits for your yes. The gate also goes in the pending-decisions file. Bug fixes that restore an existing rule, refactors, typos and test-only changes skip the gate.
 4. **Split.** Claude lists the parts and the files each edits. The CLI flag and the status page don't need each other's output, so they get separate helpers; a shared file (a changelog, a lockfile) gets exactly one owner.
-5. **Background helpers.** All helpers start in one message: `implementer` agents, or with Codex available, Codex runs as background shell commands for the parts that don't touch a security invariant, protected paths or anything outside the repo. Each part gets a tier (light, standard, deep) that sets its model and effort. Each brief has only the task: the goal, the spec rule IDs (the acceptance criteria), the files it may edit and a time budget. The agent definition adds the fixed rules: readable names, YAGNI, "no commit, push, stash, checkout or repo-wide formatters" and a report in under ~300 words.
-6. **While they run.** Corrections go to the right helper with SendMessage. A helper past its budget gets a permission-prompt check, then a status ping, then TaskStop and a narrower respawn. Progress is visible in `/tasks` (or the VS Code agent map).
+5. **Background helpers.** All helpers start in one message, with routing and model tiers as in [Codex](#codex). Each brief has only the task: the goal, the spec rule IDs (the acceptance criteria), the files it may edit and a time budget. The agent definition adds the fixed rules: readable names, YAGNI, "no commit, push, stash, checkout or repo-wide formatters" and a report in under ~300 words.
+6. **While they run.** Corrections go to Claude helpers with SendMessage; see [Codex](#codex) for CLI corrections. A helper past its budget gets a permission-prompt check, then a status ping, then TaskStop and a narrower respawn. Progress is visible in `/tasks` (or the VS Code agent map).
 7. **Integrate and freeze.** Claude checks `git diff --stat` against the ownership map, runs your lint/format checks, and resumes the spec writer to fill in the code map. The tree is now frozen. If the repo has a spec checker it runs it. It then commits locally on the feature branch so `/security-review` has commits to read.
-8. **Review.** In parallel: your full test suite as a background command, and one `reviewer` (its definition sets `high` effort) that runs `/code-review` (plus `/security-review` if security-sensitive code changed), checks the code against the spec rule by rule, and triages each finding. Real findings go back to the owning helper with a regression test; findings that contradict your decisions are pushed back. At most one re-review.
-9. **Report.** What changed, which files and rule IDs, test summary lines, review findings and how each was handled, and what still waits on you. No push, PR or merge unless you ask.
-10. **End of day.** Say "I'm off for the day". Claude checks on running helpers, stops the rest after checking for partial edits, and writes `handoff.md` in the project's Claude folder, `~/.claude/projects/<project slug>/` (outside the repo, under ~60 lines, no secrets): branch, status, what's done, what's in progress, next steps, decisions and gotchas. The next session reads it first (a rule in the CLAUDE.md snippet), checks its claims against git, and renames it with the date so it isn't read twice.
+8. **Review.** In parallel: your full test suite as a background command, and one `reviewer` (its definition sets `high` effort) that runs `/code-review` (plus `/security-review` if security-sensitive code changed), checks the code against the spec rule by rule, and triages each finding. Its report also lists questions for the implementer, where a simpler, safer or more spec-faithful alternative exists.
+9. **Interrogate.** Before sending review findings, the orchestrator interrogates each implementer once (at most 5 questions, from the reviewer's questions and the implementer's design decisions). The implementer answers why it chose that way, what it rejected and which rule or test backs it, without changing code. The orchestrator records a keep, change or spec-gap verdict for each in the ledger. Light-tier mechanical parts skip this step.
+10. **Fixes.** Real findings and "change" verdicts go back to the owning helper with a regression test; findings that contradict your decisions are pushed back. At most one re-review.
+11. **Report.** What changed, which files and rule IDs, test summary lines, review findings and how each was handled, and what still waits on you. No push, PR or merge unless you ask.
+12. **End of day.** Say "I'm off for the day". Claude checks on running helpers, stops the rest after checking for partial edits, and writes `handoff.md` in the project's Claude folder, `~/.claude/projects/<project slug>/` (outside the repo, under ~60 lines, no secrets): branch, status, what's done, what's in progress, next steps, decisions and gotchas. The next session reads it first (a rule in the CLAUDE.md snippet), checks its claims against git, and renames it with the date so it isn't read twice.
 
 `skills/frantic/reference.md` covers worktrees, scale-out and limits; the skill reads it only when one comes up.
 
@@ -237,7 +287,7 @@ There is nothing to publish. Push the repo and send colleagues the clone URL; ea
 - **`implementer`** implements one part, and also does integration fix-ups. Its definition holds the spec-as-acceptance-criteria rule, readable names, YAGNI, file ownership, progress notes, shared-tree and test-state rules, and the report format.
 - **`reviewer`** edits nothing. Its definition holds the review checks (`code-review` matched to risk, `security-review` where it matters, the spec rule by rule, readable names, triage) and sets `effort: high`.
 
-All three set `background: true` and no `model`, so they run on the session's model unless the skill overrides `model` per call (Sonnet for light and standard implementer parts; never for the spec writer, the reviewer or security-invariant parts). A Codex helper gets the implementer's definition body, without frontmatter, at the top of its brief.
+All three set `background: true` and inherit the session's model unless overridden; see [Codex](#codex) for model tiers and which work goes to CLI helpers.
 
 ### The task-list skill
 
@@ -247,7 +297,7 @@ Each line in the file looks like `- [<project>] Action in one sentence. Detail. 
 
 ### The CLAUDE.md snippet
 
-User-level rules for every session: keep the main thread free; hand anything longer than ~3 quick read-only tool calls to a background helper and end the turn; invoke the frantic skill before spawning any helper that edits files (the routing line); forward corrections with SendMessage (Codex helpers as the skill's section 5 says); never sleep or poll; read conclusions only; check each helper's report and relay a short summary; read the handoff at session start, check it against git, then rename it; keep the pending-decisions file.
+User-level rules for every session: keep the main thread free; hand anything longer than ~3 quick read-only tool calls to a background helper and end the turn; invoke the frantic skill before spawning any helper that edits files (the routing line); forward corrections with SendMessage (CLI helpers as in [Codex](#codex)); never sleep or poll; read conclusions only; check each helper's report and relay a short summary; read the handoff at session start, check it against git, then rename it; keep the pending-decisions file.
 
 `hooks/session-start.md` is the plugin-only equivalent: the plugin's SessionStart hook prints it in place of the snippet. The two files hold the same rules and must stay in sync. Both name each skill in its by-hand and plugin form (`frantic` or `frantic:frantic`, `task-list` or `frantic:task-list`), so either file works with either install. They differ only in the heading, the "unless CLAUDE.md names another" clause on the pending-decisions path (hook text only), and the optional dashboard line (snippet only). When you change one, change the other.
 
@@ -329,7 +379,7 @@ The Tests-cell rule only understands pytest. For another test runner, change `TE
 
 Fork the repo and edit your copy, then copy the changed files again; or edit your installed copies under `~/.claude` directly. Common changes:
 
-- Model tiers and effort levels, for Claude and Codex (the tier table in section 4 of `skills/frantic/SKILL.md`; refresh the Codex model names from `~/.codex/models_cache.json` when they change), and the reviewer's `effort` (frontmatter of `agents/reviewer.md`); the `code-review` level rule is in the reviewer's checks.
+- Model tiers and effort levels (see [Codex](#codex) and section 4 of `skills/frantic/SKILL.md`), and the reviewer's `effort` (frontmatter of `agents/reviewer.md`); the `code-review` level rule is in the reviewer's checks.
 - Time budgets (section 4 of the skill) and the ~300-word report limit (the report section of each agent).
 - The spec location and format (`agents/spec-writer.md`). Keep the spec README, the checker and the AGENTS.md lines in step.
 - The readable-names examples (`agents/implementer.md` and `agents/reviewer.md`, and the Codex copies `codex/agents/frantic_implementer.toml` and `codex/agents/frantic_reviewer.toml`), to match your language's conventions.
@@ -362,7 +412,7 @@ Start a new session afterwards. Specs under `docs/specs/` stay in your repos; th
 - **Old helper IDs** may not be resumable in a fresh session, which is why the handoff records what a new helper would need.
 - **No browser.** For UI changes the helpers can't click through your app unless you give them a tool that can; ask for manual reproduction steps.
 - **The spec checker is Python- and pytest-specific** in its Tests-cell rule (see "Spec checker").
-- **Codex helpers can't be messaged mid-run.** A correction stops the run and resumes its session with the correction, or respawns it. Codex's sandbox denies writes outside the repo and can't ask you for approval, so those parts stay on Claude. The Codex model names in the skill are dated and need refreshing as models change.
+- **Codex helpers can't be messaged mid-run.** See [Codex](#codex) for corrections, sandbox limits and model refreshes.
 - **Custom agents don't get the built-in `general-purpose` prompt.** A custom agent's system prompt is its definition body plus environment details, so the three definitions carry everything the role needs.
 
 ## Plugin install (not available under our managed settings)
