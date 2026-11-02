@@ -13,7 +13,7 @@ License: TBD.
 5. **A pending-decisions list.** Everything waiting on you goes in one file, so asks don't get lost in scrollback while several helpers run. "task list" shows it.
 6. **An end-of-day handoff.** "I'm off for the day" writes a short handoff outside the repo; the next session reads it first, checks it against git, and carries on.
 7. **A learnings log in two places.** Every caught mistake gets a root cause and a rule, read before the session's first brief so the same mistake isn't repeated. Lessons that would apply in any repo go in the global `skills/frantic/learnings.md`; lessons that only apply to one repo, and the project detail behind a general lesson, go in that project's `~/.claude/projects/<project slug>/learnings.md`.
-8. **Model tiers, and Codex when it's there.** Each part gets a tier: light (lookups, renames, mechanical edits), standard (implementation) or deep (hard debugging, Codex only). On Claude, light and standard run on Sonnet; the spec writer, the reviewer and parts touching a security invariant inherit the session's model. On Codex, each tier names a model and reasoning effort, passed on every call.
+8. **Model tiers, and Codex when it's there.** Each part gets a tier: light (lookups, renames, mechanical edits), standard (implementation) or deep (hard debugging). On Claude, light and standard run on Sonnet; deep, the spec writer, the reviewer and parts touching a security invariant inherit the session's model. On Codex, each tier names a model and reasoning effort, passed on every call.
 
 ## The pieces
 
@@ -60,7 +60,7 @@ The kit works without the optional pieces (the AGENTS.md lines, spec templates a
 - Write access to your own `~/.claude` folder (skills, agents and CLAUDE.md). No admin, Python or Node needed for the install itself.
 - On Windows, Git Bash if you want the skill to use the Monitor tool (the docs say Monitor is only available on Windows when Git Bash is installed).
 - For the spec checker: Python 3.9 or later (standard library only); pytest to run its tests.
-- Optional: the Codex CLI, signed in (`codex login status`). The skill looks for `codex` on PATH, then for the copy inside the OpenAI VS Code extension, once per session. Without it, Claude does all the work. Its commands run in the Bash tool, so on Windows it needs Git Bash. Tested with codex-cli 0.164.0-alpha on Windows; see "Codex helpers" in `skills/frantic/reference.md` for what was verified and what wasn't.
+- Optional: the Codex CLI, signed in (`codex login status`). The skill looks for `codex` on PATH, then for the copy inside the OpenAI VS Code extension, once per session. Without it, Claude does all the work. Delegating sends repo contents to OpenAI: check your organisation's policy on that before you sign in, and a repo whose CLAUDE.md or AGENTS.md says not to use Codex is skipped. Its commands run in the Bash tool, so on Windows it needs Git Bash. Tested with codex-cli 0.164.0-alpha on Windows; see "Codex helpers" in `skills/frantic/reference.md` for what was verified and what wasn't.
 - A project CLAUDE.md (or AGENTS.md) that lists your test commands (including how to run one test file), the lint/format checks to run before handing work back, and any invariants or security rules that must not be weakened. Helpers load CLAUDE.md automatically, so these apply to every helper without being repeated in each brief.
 
 ### Claude Code features it relies on

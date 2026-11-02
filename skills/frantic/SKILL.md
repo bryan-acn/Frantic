@@ -17,7 +17,7 @@ Helpers: `frantic:spec-writer`, `frantic:implementer` and `frantic:reviewer`. Th
 - Between unrelated tasks, suggest `/clear` so old context doesn't crowd the new one; write the handoff (section 8) first if anything is still open.
 - No code without a spec: neither the main thread nor any helper writes code for behaviour that no spec rule describes. The only exceptions are changes that don't alter behaviour (refactor, typo, test-only; section 3).
 - Before the first helper brief of a session, read the global `${CLAUDE_SKILL_DIR}/learnings.md` and, if it exists, the project's `~/.claude/projects/<project slug>/learnings.md` (slug as in the handoff rule). Whenever one of your mistakes is caught (by the user, a helper or yourself), append an entry in the global file's format: to the global file if the root cause would bite in a different repo, told without the project's internals; otherwise, and for the project detail behind a general lesson, to the project file. When a root cause repeats, promote a global rule into this file, or propose a project rule for the repo's AGENTS.md or CLAUDE.md (helpers, Codex included, never read the project file).
-- Codex check, once per session before the first spawn: `codex` on PATH, else the newest binary in the VS Code extension, and `codex login status` exits 0 (how: `${CLAUDE_SKILL_DIR}/reference.md`, Codex helpers). Record `Codex: <path>` or `Codex: none` in the ledger. With none, Claude does all the work, with the Claude tiers of section 4.
+- Codex check, once per session before the first spawn: `codex` on PATH, else the newest binary in the VS Code extension, and `codex login status` exits 0 with `Logged in` in its output (the exit code when logged out is unverified; how: `${CLAUDE_SKILL_DIR}/reference.md`, Codex helpers). Record `Codex: <path>` or `Codex: none` in the ledger. Record `Codex: none` also when the repo's CLAUDE.md or AGENTS.md says not to use Codex (delegating sends repo contents to OpenAI). With none, Claude does all the work, with the Claude tiers of section 4.
 - Tell the user once per session: progress is in the agent map (VS Code: click the agent count in the prompt box or type `/tasks`; terminal: `/tasks`); `/btw` asks a side question without interrupting; in the terminal, Ctrl+Enter sends queued messages now.
 
 ## 2. Ledger file
@@ -42,7 +42,7 @@ Then split:
 
 - Split by context, not by layer: parts that need each other's output (e.g. an API route and the client that calls it) go to one helper; give separate helpers only to parts that can finish without each other. Fewer handoffs beat more parallelism.
 - List the parts and the files each edits. Every file gets one owner, including shared-append files (migrations, lockfiles, changelogs, version fields). Parts that share a file run in sequence; waiting beats a merge conflict. Read-only scouting can start before the split is final.
-- Unknown layout: path-only Glob/Grep, or one `Explore` (it skips CLAUDE.md and can't be resumed).
+- Unknown layout: path-only Glob/Grep, or one scout: a Codex read-only scout when Codex is available (`reference.md`, Codex helpers), else one `Explore` (it skips CLAUDE.md and can't be resumed).
 - A part that touches an invariant or security rule in CLAUDE.md or AGENTS.md gets its own helper; its brief names the rule by heading without pasting it.
 - Parts that write protected paths (`.claude/`, `~/.claude/`, `.git`, `.vscode`, `.husky`) go to one helper; warn the user to expect a prompt.
 - Owner per part. With `Codex: none`, every part goes to a `frantic:implementer`. With Codex, Claude keeps the spec writer, the approval gate, the split, the ledger, integration, the reviewer and final validation, and Codex gets the grunt work: implementation parts, mechanical edits, integration fix-ups and read-only scouting. These stay on a `frantic:implementer`: parts touching an invariant or security rule in CLAUDE.md or AGENTS.md; parts writing protected paths or anything outside the repo (Codex's sandbox denies them and can't ask for approval); parts needing a Claude-only skill or tool.
@@ -69,7 +69,7 @@ Each brief carries only the task-specific parts; the implementer's definition ho
 - Time budget (e.g. 15 min), the scratchpad path and the part name for its progress file.
 - Any commit, push, merge, tag, deploy or external change the user authorised for this part in this session. Say nothing otherwise; the default is none.
 - Fast path only (section 6): permission to fill in the Code and Tests cells of exactly its rules' code-map rows.
-- Codex only: the working-folder line and the definition body, both added by the command in `reference.md`, so you never re-read the definition.
+- Codex only: the working-folder line and the definition body, both added by the command in `reference.md`, so you never re-read the definition. A read-only scout gets the short scout brief there instead (no definition, no progress file).
 
 ## 5. While helpers run
 
@@ -106,11 +106,11 @@ Two triggers:
 - The user says they're off for the day, signing off or wrapping up: do steps 1 to 4.
 - The compaction hook wakes you after an automatic compaction (idle or context limit; the user may be away): a checkpoint. Do steps 2 to 4 only, from the ledger and the compaction summary; helpers keep running, and their in-progress lines say they were still running at the checkpoint.
 
-1. Ask running helpers for a status under 50 words. Let any that are nearly done finish; TaskStop the rest after checking `git status --short` for partial edits in their files. Run the project's end-of-day steps from CLAUDE.md or AGENTS.md only if the user asked (e.g. stopping a dev environment).
+1. Ask running Claude helpers for a status under 50 words; for a Codex helper, which can't be messaged, read its progress file and whether its shell is still running instead. Let any that are nearly done finish; TaskStop the rest after checking `git status --short` for partial edits in their files. Run the project's end-of-day steps from CLAUDE.md or AGENTS.md only if the user asked (e.g. stopping a dev environment).
 2. Write `handoff.md` in the project's Claude folder, `~/.claude/projects/<project slug>/` (the folder holding this session's transcript and `memory/`), outside the repo so it's never committed, replacing any older one. Keep it under ~60 lines, no secrets:
    - Date, repo, branch, `git status --short` summary, unpushed commits, what is deployed or running.
    - Done this session, one line each with commit hashes.
-   - In progress: part, files, partial edits, how far it got. A fresh session may not be able to resume old helper IDs, so write what a new helper needs (for a Codex part, also its session ID).
+   - In progress: part, files, partial edits, how far it got. A fresh session may not be able to resume old helper IDs, so write what a new helper needs (for a Codex part, also its session ID, the `thread_id`).
    - Next steps in order, each marked user or Claude.
    - Decisions made this session that aren't in CLAUDE.md or AGENTS.md yet, verbatim; propose adding the durable ones.
    - Gotchas learned (e.g. a sign-in that only worked on retry).

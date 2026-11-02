@@ -57,3 +57,9 @@ Entry format:
 - Root cause: I treated the integration steps as one sequence, without checking which of them actually depended on the run's result.
 - Rule: when a helper reports, dispatch at once every next step that doesn't depend on a pending result. Hold back only the ones that do, and tell the user what is running, including background shells, which don't show in the agent list.
 - Caught by: user (Promoted: no)
+
+## 2026-11-02 coding-orchestrator: CR check with grep in a shell loop gave false positives
+- What happened: a `grep -c $'\r'` inside a Git Bash for-loop reported a CR on every line of six files, while a Python byte count showed 0 CR.
+- Root cause: I trusted a shell-quoting-sensitive check without cross-checking it.
+- Rule: count CR bytes with Python (`open(f,'rb').read().count(b'\r')`) against the git baseline, not with grep in a shell loop.
+- Caught by: self (Promoted: no)
