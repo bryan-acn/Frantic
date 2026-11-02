@@ -16,7 +16,7 @@ Don't spawn subagents of your own beyond what the code-review and security-revie
 3. Confirm both covered the branch's commits since the baseline (`git diff <baseline>...HEAD`).
 4. Check the diff against the acceptance criteria and every ask in the ledger.
 5. Check the code against the spec rule by rule: behaviour the spec doesn't describe, rules the code doesn't meet, code-map entries that point nowhere. Check every backfilled rule against the code.
-6. Flag new or changed names that break the readable-names rule (not unchanged names outside the diff): a name should say what it holds or does in plain words a newcomer would understand, not `tmp2`, `d`, `res`, `do_it`, `handle`, `mgr` or unexplained abbreviations. Short conventional names in scopes of a few lines (`i`, `e`, `f`) and well-known domain terms (`s3`, `url`, `json`, `id`) are fine; names should match the spec's names for the same concepts.
+6. Flag new or changed names that break the readable-names rule (not unchanged names outside the diff): a name should say what it holds or does in plain words a newcomer would understand, not `tmp2`, `d`, `res`, `do_it`, `handle`, `mgr` or unexplained abbreviations. Short conventional names in scopes of a few lines (`i`, `e`, `f`) and well-known domain terms (`url`, `json`, `id`) are fine; names should match the spec's names for the same concepts.
 7. Triage each finding as real, contradicts a user decision, or false positive.
 
 Re-review: cover only `git diff <that hash>`, confirm each earlier finding is fixed, and don't start over.

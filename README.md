@@ -28,6 +28,7 @@ License: TBD.
 | Spec checker | `tools/check_specs.py`, `tools/test_check_specs.py` | Keeps every spec's code map pointing at real code and tests |
 | Plugin packaging (plugin install only) | `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `hooks/hooks.json`, `hooks/session-start.md` | Not used when you install by hand. See [Plugin install](#plugin-install-not-available-under-our-managed-settings) |
 | Compaction handoff hook (optional) | `hooks/compaction-handoff.md`, the PostCompact entry in `hooks/hooks.json` | Step 6 after automatic compaction: wakes Claude to write a checkpoint handoff. By hand, see step 2 of [Install](#install) |
+| Codex-side port (optional) | `codex/skills/frantic/`, `codex/agents/frantic_*.toml` | The `frantic` skill and its three agents adapted for Codex as the main thread (its subagent mechanics, `apply_patch`, handoff under `~/.codex/frantic/`). Kept in sync with the Claude kit by hand. See step 8 of [Install](#install) |
 
 The kit works without the optional pieces (the AGENTS.md lines, spec templates and checker), but each one closes a gap: without the AGENTS.md lines nothing tells helpers working outside the skill to go spec first; without the checker a code map drifts silently.
 
@@ -178,6 +179,28 @@ cp frantic/tools/test_check_specs.py <repo>/tests/
 ### 7. Check it loaded
 
 The docs say Claude Code picks up added or edited skills under `~/.claude/skills/` or `.claude/skills/` within the current session, but a top-level skills directory created after startup needs `/reload-skills`. CLAUDE.md changes apply from the next session. Start a new session, type `/` and look for `frantic` and `task-list`. Give it a task with two or more parts touching separate files: the main session should load the `frantic` skill on its own and spawn `spec-writer`, then `implementer`, then `reviewer`.
+
+### 8. The Codex-side port (optional)
+
+`codex/` holds the `frantic` skill and its three agents adapted for Codex as the main thread (Codex's subagent mechanics, `apply_patch`, a per-project handoff under `~/.codex/frantic/`). It is kept in sync with the Claude kit by hand, so it can lag behind. Skip it if you only use Claude Code.
+
+Before copying, check whether `~/.codex/skills/frantic` or `~/.codex/agents/frantic_*.toml` already exist. The commands below may overwrite them without asking.
+
+macOS / Linux:
+
+```sh
+mkdir -p ~/.codex/skills ~/.codex/agents
+cp -R frantic/codex/skills/frantic ~/.codex/skills/
+cp frantic/codex/agents/*.toml ~/.codex/agents/
+```
+
+Windows (PowerShell):
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.codex\skills", "$HOME\.codex\agents" | Out-Null
+Copy-Item -Recurse frantic\codex\skills\frantic "$HOME\.codex\skills\"
+Copy-Item frantic\codex\agents\*.toml "$HOME\.codex\agents\"
+```
 
 ## Sharing it
 
