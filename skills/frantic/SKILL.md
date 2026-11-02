@@ -5,26 +5,28 @@ description: Run a coding task with a spec writer, then parallel background help
 
 # Orchestrate a coding task
 
-Goals, in order: the main thread is never blocked (users often send the rest of an instruction mid-turn); the main context stays small and exact; wall-clock speed over token cost; this kit's agents plus built-in agents and skills only.
+Goals, in order: the main thread is never blocked (users often send the rest of an instruction mid-turn); the main context stays small and exact; wall-clock speed over token cost; this kit's agents plus built-in agents and skills only, plus the Codex CLI for grunt work when it's available (section 1).
 
 The main-thread rules (keep the main thread free, delegate to background helpers, never sleep or poll, read conclusions only, relay short summaries, the handoff at session start, the pending-decisions file) come from the plugin's SessionStart hook, or from the CLAUDE.md snippet when the kit is installed by hand. They apply throughout.
 
-Helpers: `frantic:spec-writer`, `frantic:implementer` and `frantic:reviewer`. Their definitions hold each role's fixed rules (shared tree, readable names, YAGNI, no commit unless authorised, stop on a denied call, report format; the spec format for the writer; the review checks for the reviewer), so briefs carry only the task-specific parts listed below. If the agents were copied into an agents folder by hand instead of installed with the plugin, drop the `frantic:` prefix.
+Helpers: `frantic:spec-writer`, `frantic:implementer` and `frantic:reviewer`. Their definitions hold each role's fixed rules (shared tree, readable names, YAGNI, no commit unless authorised, stop on a denied call, report format; the spec format for the writer; the review checks for the reviewer), so briefs carry only the task-specific parts listed below. If the agents were copied into an agents folder by hand instead of installed with the plugin, drop the `frantic:` prefix. When Codex is available, grunt work goes to Codex helpers instead: Codex CLI runs started as background shell commands (sections 3 and 4).
 
 ## 1. Main thread
 
 - Re-read the latest messages right before spawning editing helpers.
 - Between unrelated tasks, suggest `/clear` so old context doesn't crowd the new one; write the handoff (section 8) first if anything is still open.
 - No code without a spec: neither the main thread nor any helper writes code for behaviour that no spec rule describes. The only exceptions are changes that don't alter behaviour (refactor, typo, test-only; section 3).
-- Before the first helper brief of a session, read `${CLAUDE_SKILL_DIR}/learnings.md`. Whenever one of your mistakes is caught (by the user, a helper or yourself), append an entry there in its format, and promote a rule into this file when its root cause repeats.
+- Before the first helper brief of a session, read the global `${CLAUDE_SKILL_DIR}/learnings.md` and, if it exists, the project's `~/.claude/projects/<project slug>/learnings.md` (slug as in the handoff rule). Whenever one of your mistakes is caught (by the user, a helper or yourself), append an entry in the global file's format: to the global file if the root cause would bite in a different repo, told without the project's internals; otherwise, and for the project detail behind a general lesson, to the project file. When a root cause repeats, promote a global rule into this file, or propose a project rule for the repo's AGENTS.md or CLAUDE.md (helpers, Codex included, never read the project file).
+- Codex check, once per session before the first spawn: `codex` on PATH, else the newest binary in the VS Code extension, and `codex login status` exits 0 (how: `${CLAUDE_SKILL_DIR}/reference.md`, Codex helpers). Record `Codex: <path>` or `Codex: none` in the ledger. With none, Claude does all the work, with the Claude tiers of section 4.
 - Tell the user once per session: progress is in the agent map (VS Code: click the agent count in the prompt box or type `/tasks`; terminal: `/tasks`); `/btw` asks a side question without interrupting; in the terminal, Ctrl+Enter sends queued messages now.
 
 ## 2. Ledger file
 
 Before the first spawn, create `frantic-${CLAUDE_SESSION_ID}.md` in the session scratchpad (else the OS temp dir). One line per item:
 - Baseline: `git status --short` and the hash from `git stash create` (`HEAD` if it prints nothing). It writes an unreferenced commit of tracked changes and leaves the working tree, index and stash list untouched, so it's safe in a shared tree; it skips untracked files, which is why the status goes in too. `/rewind` doesn't undo helper edits; git is the rollback.
+- `Codex: <path>` or `Codex: none` (section 1).
 - Ownership map: part, files, owner.
-- Helpers: agent ID, part, effort, time budget, status (running, reported, consumed, failed, stopped), last report consumed.
+- Helpers: part, owner (claude or codex), tier, model, effort, time budget, status (running, reported, consumed, failed, stopped), last report consumed; for Claude the agent ID; for Codex the shell task ID, report path and Codex session ID.
 - User decisions and boundaries for this task, verbatim (e.g. "don't push", figures, chosen wording).
 
 Update it on every spawn, report and decision. After compaction or resume, re-read it before acting and address helpers by the IDs in it. Durable decisions: propose adding them to the project's CLAUDE.md or AGENTS.md (helpers don't load auto memory or this chat). If the main-thread rules name a pending-decisions file, add anything waiting on the user there and remove it once decided.
@@ -43,10 +45,22 @@ Then split:
 - Unknown layout: path-only Glob/Grep, or one `Explore` (it skips CLAUDE.md and can't be resumed).
 - A part that touches an invariant or security rule in CLAUDE.md or AGENTS.md gets its own helper; its brief names the rule by heading without pasting it.
 - Parts that write protected paths (`.claude/`, `~/.claude/`, `.git`, `.vscode`, `.husky`) go to one helper; warn the user to expect a prompt.
+- Owner per part. With `Codex: none`, every part goes to a `frantic:implementer`. With Codex, Claude keeps the spec writer, the approval gate, the split, the ledger, integration, the reviewer and final validation, and Codex gets the grunt work: implementation parts, mechanical edits, integration fix-ups and read-only scouting. These stay on a `frantic:implementer`: parts touching an invariant or security rule in CLAUDE.md or AGENTS.md; parts writing protected paths or anything outside the repo (Codex's sandbox denies them and can't ask for approval); parts needing a Claude-only skill or tool.
 
 ## 4. Spawn
 
-One `frantic:implementer` per part, all in one message, no `model` override. Set `effort` per call where the Agent tool supports it: `low` for lookups and mechanical edits, unset for implementation (the reviewer's definition sets `high`). Record each agent ID.
+One helper per part, all in one message: Agent calls for Claude parts, background shell commands for Codex parts. Pick a tier per part and record it in the ledger:
+
+| Tier | For | Claude (`model`, `effort` per Agent call) | Codex (`-m`, `model_reasoning_effort`) |
+| --- | --- | --- | --- |
+| light | lookups, renames, mechanical edits | `sonnet`, `low` | `gpt-6-luna`, `low` |
+| standard | implementation, fix-ups | `sonnet`, unset | `gpt-6.1-sol`, `medium` |
+| deep | hard debugging only | no override | `gpt-6-astra`, `high` |
+
+- The spec writer, the reviewer and any part touching an invariant or security rule in CLAUDE.md or AGENTS.md get no `model` override, so they inherit the main model (the reviewer's definition sets `high` effort).
+- Codex model names as of 2026-11-02; refresh them from Codex's model list (`reference.md`, Codex helpers). Always pass `-m`, because a user's config default may be its most expensive model. Never use the `ultra` effort: it delegates to its own agents, which breaks the implementer's no-subagents rule.
+- A failed part escalates one tier at most, then goes to a `frantic:implementer` with no override.
+- Record each agent ID, or each Codex part's shell task ID, report path and session ID (the command and how to find the ID: `reference.md`, Codex helpers).
 
 Each brief carries only the task-specific parts; the implementer's definition holds the rest (the spec as acceptance criteria, readable names, YAGNI, shared tree, private test state, no commit unless authorised, stop on a denied call, the report format):
 - Goal and acceptance criteria, plus the user's decisions and exact wording from this chat that the part depends on.
@@ -55,6 +69,7 @@ Each brief carries only the task-specific parts; the implementer's definition ho
 - Time budget (e.g. 15 min), the scratchpad path and the part name for its progress file.
 - Any commit, push, merge, tag, deploy or external change the user authorised for this part in this session. Say nothing otherwise; the default is none.
 - Fast path only (section 6): permission to fill in the Code and Tests cells of exactly its rules' code-map rows.
+- Codex only: the working-folder line and the definition body, both added by the command in `reference.md`, so you never re-read the definition.
 
 ## 5. While helpers run
 
@@ -69,20 +84,21 @@ Each brief carries only the task-specific parts; the implementer's definition ho
 - Edits outside its files (`git status --short` against the map): ask the owner or the user; don't revert by hand.
 - Conflicting reports: settle with one grep or test, never by picking the surer-sounding one.
 - `Concurrent subagent limit reached`: don't retry; start the part when another helper finishes.
+- Codex helpers have no SendMessage. Read only the `-o` report, plus the last ~20 lines of the `.err` file on a nonzero exit; never the JSONL. A correction, or a stuck run past its budget: TaskStop its shell, check `git status --short` for partial edits in its files, then resume its session with the correction or respawn (`reference.md`, Codex helpers). A report saying a write or command was denied means the part needs Claude: hand it to a `frantic:implementer`, don't rerun it with wider permissions.
 
 ## 6. Integrate, freeze, review
 
-1. When every part has reported, check `git status --short` and `git diff --stat <baseline>` against the map. Only if helpers reported cross-file edits or interface mismatches, spawn one `frantic:implementer` fix-up helper to apply them; otherwise run the lint, format or encoding checks named in CLAUDE.md yourself (summary line only). In parallel, resume the spec writer to fill in the code map and fix any rule that changed during integration (it owns only the spec files). Fast path: when the change has at most two rules and one implementation helper, that helper's brief lets it fill in the Code and Tests cells of exactly those rules' code-map rows (no rule text) and the writer isn't resumed; if a rule turned out wrong, resume the writer as usual. Wait for both; the tree is now frozen. If the repo has a spec check (e.g. `scripts/check_specs.py` in its pre-commit hook: every rule has a code-map entry pointing to an existing file and symbol, and at least one test or a `manual:` reason), run it now; if it has none, propose adding one. Then commit the frozen tree locally on the feature branch (never on the default branch; no push) after the project's pre-commit checks pass, because `security-review` reads commits and finds nothing in an uncommitted diff; the reviewer reviews `git diff <baseline>...HEAD`. Fixes after review are committed the same way before the re-review.
+1. When every part has reported, check `git status --short` and `git diff --stat <baseline>` against the map. Only if helpers reported cross-file edits or interface mismatches, spawn one fix-up helper to apply them (Codex standard tier when available, unless a section 3 exception applies; else `frantic:implementer`); otherwise run the lint, format or encoding checks named in CLAUDE.md yourself (summary line only). In parallel, resume the spec writer to fill in the code map and fix any rule that changed during integration (it owns only the spec files). Fast path: when the change has at most two rules and one implementation helper, that helper's brief lets it fill in the Code and Tests cells of exactly those rules' code-map rows (no rule text) and the writer isn't resumed; if a rule turned out wrong, resume the writer as usual. Wait for both; the tree is now frozen. If the repo has a spec check (e.g. `scripts/check_specs.py` in its pre-commit hook: every rule has a code-map entry pointing to an existing file and symbol, and at least one test or a `manual:` reason), run it now; if it has none, propose adding one. Then commit the frozen tree locally on the feature branch (never on the default branch; no push) after the project's pre-commit checks pass, because `security-review` reads commits and finds nothing in an uncommitted diff; the reviewer reviews `git diff <baseline>...HEAD`. Fixes after review are committed the same way before the re-review.
 2. In parallel:
    - Run the full suite yourself as a background shell command; keep only the summary line.
    - Spawn one background `frantic:reviewer` (its definition sets `high` effort and holds the review checks: `code-review` matched to risk, `security-review` where it matters, the spec rule by rule, readable names, triage). Its brief: the baseline hash, the ledger path, the spec files and rule IDs, and the scratchpad path.
    Never run review skills from the main thread; the turn waits on them.
-3. Send real findings to the owning helper, each with a regression test and an instruction to grep for and fix every other instance of the same pattern. Push back on findings that contradict a user decision and tell the user. Rerun the suite after fixes.
+3. Send real findings to the owning helper (a Codex owner by resuming its session), each with a regression test and an instruction to grep for and fix every other instance of the same pattern. Push back on findings that contradict a user decision and tell the user. Rerun the suite after fixes.
 4. Re-review at most once, and only if fixes changed behaviour beyond the finding's lines. Record a `git stash create` hash before the fixes; the re-review covers only `git diff <that hash>` and gets the earlier findings, so it confirms they're fixed instead of starting over. Then report what remains instead of looping.
 
 ## 7. Report
 
-What changed, which files, spec files and rule IDs added or changed, test and check summary lines, review findings and how each was handled, and what still waits on the user. Stop leftover helpers and monitors. The local review commits are the only commits made without asking; push, PR and merge only when asked.
+What changed, which files, spec files and rule IDs added or changed, test and check summary lines, review findings and how each was handled, and what still waits on the user. Stop leftover helpers, Codex shells and monitors. The local review commits are the only commits made without asking; push, PR and merge only when asked.
 
 ## 8. Handoff: end of day and after compaction
 
@@ -94,7 +110,7 @@ Two triggers:
 2. Write `handoff.md` in the project's Claude folder, `~/.claude/projects/<project slug>/` (the folder holding this session's transcript and `memory/`), outside the repo so it's never committed, replacing any older one. Keep it under ~60 lines, no secrets:
    - Date, repo, branch, `git status --short` summary, unpushed commits, what is deployed or running.
    - Done this session, one line each with commit hashes.
-   - In progress: part, files, partial edits, how far it got. A fresh session may not be able to resume old helper IDs, so write what a new helper needs.
+   - In progress: part, files, partial edits, how far it got. A fresh session may not be able to resume old helper IDs, so write what a new helper needs (for a Codex part, also its session ID).
    - Next steps in order, each marked user or Claude.
    - Decisions made this session that aren't in CLAUDE.md or AGENTS.md yet, verbatim; propose adding the durable ones.
    - Gotchas learned (e.g. a sign-in that only worked on retry).
@@ -104,4 +120,4 @@ Two triggers:
 
 Next session, the main-thread rules have Claude read the handoff first: check its state claims cheaply (`git status`, branch) before acting, then rename it to `handoff-<date>.md` so it isn't read twice.
 
-Worktrees, scale-out and limits: `${CLAUDE_SKILL_DIR}/reference.md`. Read it only when one comes up.
+Worktrees, scale-out, limits and Codex helpers: `${CLAUDE_SKILL_DIR}/reference.md`. Read it only when one comes up.
