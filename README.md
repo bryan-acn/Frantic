@@ -14,6 +14,7 @@ License: TBD.
 6. **A handoff, written three ways.** Outside the repo: at sign-off, at phase boundaries and user decisions during a run, and after automatic compaction during an active run (with the optional hook). It links to the ledger for detail. The next session reads it first and checks it against git.
 7. **A learnings log in two places.** Caught mistakes get a root cause and a rule, read before the session's first brief. General lessons go in `skills/frantic/learnings.md`; repo-only lessons go in `~/.claude/projects/<project slug>/learnings.md`. One-line fixes are promoted immediately; others when their cause repeats. Promoted entries are deleted.
 8. **Model tiers, and Codex when it's there.** Each part gets a light, standard or deep tier; see [Codex](#codex) for both model mappings and helper routing.
+9. **A self-improvement loop you review.** At sign-off after a day with an incident, a Codex critic proposes at most three changes to the kit; Claude questions it, and each proposal waits for your yes or no. See [The self-improvement review](#the-self-improvement-review).
 
 ## The pieces
 
@@ -21,7 +22,7 @@ License: TBD.
 | --- | --- | --- |
 | User-level rules (required) | `templates/CLAUDE.md.snippet` | Step 1 in every session, the routing line to the skill, reading the handoff at session start, the pending-decisions file. Appended to `~/.claude/CLAUDE.md` |
 | Helper agents | `agents/spec-writer.md`, `agents/implementer.md`, `agents/reviewer.md` | The fixed rules of each role: shared tree, readable names, YAGNI, no commit unless authorised, stop on a denied call, report format; the spec format for the writer; the review checks for the reviewer |
-| `frantic` skill | `skills/frantic/` | Steps 1-4 and 6: ledger, spec, approval, ownership, helpers, freeze, review and handoff, plus the small-task light path. Global and project learnings are read before the first brief; promoted lessons leave the log. See [Codex](#codex) for CLI helpers |
+| `frantic` skill | `skills/frantic/` | Steps 1-4, 6 and 9: ledger, spec, approval, ownership, helpers, freeze, review and handoff, plus the small-task light path. Global and project learnings are read before the first brief; promoted lessons leave the log. See [Codex](#codex) for CLI helpers. `self-review.md` holds the [self-improvement review](#the-self-improvement-review), read only at sign-off; `frantic_metrics.py` prints a day's content-free token metrics for it |
 | `task-list` skill | `skills/task-list/` | Step 5: shows the pending-decisions file as a numbered list and applies your answers |
 | Project-level rules | `templates/AGENTS.md.snippet` | Step 2 and the review rules as project conventions every helper loads |
 | Spec templates | `templates/docs/specs/` | The spec format, with a worked example area |
@@ -34,7 +35,7 @@ The optional AGENTS.md lines tell helpers outside the skill to go spec first; th
 
 ## How the pieces fit
 
-- **The CLAUDE.md snippet is the always-on policy and router.** It keeps the main thread free, routes work to helpers and tracks handoffs and pending decisions. Helpers also load CLAUDE.md, but their definitions tell them to ignore its main-thread rules: delegation, frantic, handoffs and pending decisions.
+- **The CLAUDE.md snippet is the always-on policy and router.** It keeps the main thread free, routes work to helpers and tracks handoffs and pending decisions. Helpers also load CLAUDE.md, but their definitions tell them to ignore its whole main-thread section (delegation, frantic, handoffs, pending decisions and the rest).
 - **The routing line connects it to the skill.** The snippet says: "Before spawning any helper that edits files, invoke the skill `frantic:frantic` (plugin) or `frantic` (installed by hand) unless it's already loaded this session." Without it the skill rarely triggers on its own: a delegation rule is already satisfied by plain Agent calls, so Claude never gets to matching the skill's description, and the procedure isn't in context.
 - **The agents are the roles.** `spec-writer`, `implementer` and `reviewer` carry each role's fixed rules in their definitions, so the main thread's brief carries only the task: goal, rule IDs, files, budget. An agent's definition body becomes its system prompt, and it still loads your CLAUDE.md files.
 - **The skill is the on-demand procedure.** The ledger, spec writer, approval gate, ownership map, spawns, freeze, review and handoff steps are long, so they load only when needed, which keeps every other session's context small.
@@ -95,11 +96,13 @@ The sandbox observations above are test results, not guarantees. For exact comma
 - Tasks with two or more parts touching separate files (route plus UI plus tests, a migration plus its callers).
 - Longer work where you want to keep talking to Claude while it runs.
 - Projects where you want behaviour written down as testable rules that a later reader can check.
+- Small behaviour changes (one part, at most two files and two rules, no security rule, invariant or protected path), through the [light path](#the-frantic-skill): the usual Codex check, a ledger of the baseline and your decisions, a `low`-effort writer only when a rule changes or the area has no spec, one implementer (Codex when available), the suite and spec check, a local commit and a `medium`-effort review.
 
 ### When it isn't
 
-- Trivial edits (a typo, a doc line, a one-line fix restoring an existing rule): the main thread may edit directly and validate with a focused check. Other small tasks use the light path below.
-- Tight token budgets. Frantic deliberately trades tokens for wall-clock time and a small main context. Each helper loads your CLAUDE.md files and re-reads the code it needs, so a run spends several times the tokens of doing the same work in the main thread. See [Codex](#codex) for delegation under your Codex sign-in.
+- Trivial edits (a typo, a doc line, a one-line fix restoring an existing rule): the main thread may edit directly and validate with a focused check.
+- Tight token budgets. Frantic deliberately trades tokens for wall-clock time and a small main context. Each helper loads your CLAUDE.md files and re-reads the code it needs, so even the light path costs more than doing the work in the main thread, and a full run several times as much. See [Codex](#codex) for delegation under your Codex sign-in.
+- Exploratory work where the target behaviour isn't known yet (prototyping, open-ended debugging). Explore with quick reads or a read-only scout, then bring frantic in once the behaviour can be stated as a rule.
 - Repos without git. The baseline, rollback and review steps all rely on git.
 
 ## Prerequisites
@@ -109,7 +112,7 @@ The sandbox observations above are test results, not guarantees. For exact comma
 - Write access to your own `~/.claude` folder (skills, agents and CLAUDE.md). No admin, Python or Node needed for the install itself.
 - On Windows, Git Bash if you want the skill to use the Monitor tool (the docs say Monitor is only available on Windows when Git Bash is installed).
 - For the spec checker: Python 3.9 or later (standard library only); pytest to run its tests.
-- Optional: the Codex CLI, signed in, and Git Bash on Windows for its Bash tool commands; see [Codex](#codex) for detection, policy and verification limits.
+- Optional: the Codex CLI, signed in, and Git Bash on Windows for its Bash tool commands; see [Codex](#codex) for detection, policy and verification limits. The [self-improvement review](#the-self-improvement-review) also needs Python 3 for `frantic_metrics.py`.
 - A project CLAUDE.md (or AGENTS.md) that lists your test commands (including how to run one test file), the lint/format checks to run before handing work back, and any invariants or security rules that must not be weakened. Helpers load CLAUDE.md automatically, so these apply to every helper without being repeated in each brief.
 
 ### Claude Code features it relies on
@@ -264,7 +267,7 @@ There is nothing to publish. Push the repo and send colleagues the clone URL; ea
 
 **Triggers.** In practice it loads through the routing line (see "How the pieces fit") or when you type `/frantic`. Its description also matches when you ask it to orchestrate, delegate or parallelise work, or give it a task with two or more parts touching separate files (e.g. "add the API route, the UI form and tests"). It also triggers when you say you're off for the day, signing off or wrapping up, to write the handoff. To invoke it explicitly, type `/frantic` followed by the task.
 
-**Small task.** One part, at most two files and two rules, with no security rule, invariant or protected path, takes the light path: a `Base:` line for the ledger; Codex detection only if needed; a writer at `low` only for rule changes (approval still applies); one implementer filling its code-map cells; main-thread suite, spec check and local commit; reviewer at `medium`; no interrogation or checkpoint. Trivial edits can stay in the main thread with a focused check.
+**Small task.** One part, at most two files and two rules, with no security rule, invariant or protected path, takes the light path: a ledger of only the baseline (`Base`, `Stash` if any, `git status --short`), the Codex line and your decisions; the usual Codex check, with the part going to Codex when available; a writer at `low` only for a rule change, a missing rule or an area with no spec (approval still applies); one implementer filling its code-map cells; main-thread suite, spec check and local commit; reviewer at `medium`, with the acceptance criteria and your asks in its brief; no interrogation or checkpoint. Trivial edits can stay in the main thread with a focused check.
 
 **A run, step by step.** Example: "Add a `--dry-run` flag to the `sync` command that prints what would change, and show it on the web status page."
 
@@ -281,7 +284,18 @@ There is nothing to publish. Push the repo and send colleagues the clone URL; ea
 11. **Report.** What changed, which files and rule IDs, test summary lines, review findings and how each was handled, and what still waits on you. No push, PR or merge unless you ask.
 12. **Handoff.** Checkpoints follow helpers spawning, all parts integrating, review finishing and user decisions. The compaction hook adds one only during an active run. At sign-off Claude checks progress, lets nearly finished helpers finish and stops the rest (Codex requires the Windows handling above). It writes `~/.claude/projects/<project slug>/handoff.md`, under ~60 lines with no secrets, linking the ledger for owners, IDs and decisions; at sign-off it first preserves the ledger in `handoff-files/`. The next session reads the handoff, checks git and dates the file so it is not read twice.
 
-`skills/frantic/reference.md` covers worktrees, scale-out and limits; the skill reads it only when one comes up.
+`skills/frantic/reference.md` covers worktrees, scale-out, limits and Codex helpers; the skill reads it only when one comes up. `skills/frantic/self-review.md` holds the self-improvement review and is read only at sign-off.
+
+### The self-improvement review
+
+At sign-off, if the day had a frantic run with an incident (a new learnings entry, a failed or redone helper, a review that needed fixes, or a correction from you), Claude starts a Codex critic in the background; you needn't wait for it. Quiet days and days without Codex are skipped.
+
+- **Input: a digest, not transcripts.** The day's handoffs, ledgers and learnings entries, the commit subjects of the repos touched, and the output of `skills/frantic/frantic_metrics.py` (numbers only). Raw transcripts would cost more and send other repos' content to OpenAI. A repo that opts out of Codex contributes nothing.
+- **Output: at most three proposals** against the installed skill, reference, learnings and agent definitions, each citing the day's evidence and naming what it removes or replaces; a pure addition needs a measured cost. The critic runs read-only and writes no files.
+- **One round of questions.** Claude resumes the critic's session once to ask why it proposes each, then gives each a keep or reject verdict with a one-line reason.
+- **Your review.** Every proposal, including those Claude would reject, goes in the pending-decisions file as a yes/no item for your next session. A yes is implemented through the normal flow in this repo; then reinstall. If the session ends before the critic finishes, the handoff records its Codex session, and the next session finishes the review.
+
+It is Claude-side only: the Codex port would need Claude as its critic, and that isn't built. Steps and commands: section 8 of `skills/frantic/SKILL.md` and `skills/frantic/self-review.md`.
 
 ### The agents
 
@@ -346,7 +360,7 @@ What it enforces:
 2. **Rule definitions.** A rule is a column-0 line in the Behaviour section starting `- **<AREA>-<n>** ` (upper-case letters, a positive integer without leading zeros). Any other column-0 `- **` line there is a malformed definition. More than one Behaviour section, no Behaviour section, no rules, or an ID defined twice (in one file or across files) fails.
 3. **Code map table.** Exactly one table under `## Code map` with the header `| Rule | Code | Tests |` and a separator row; each row has three cells and one rule ID. A defined rule with no row, a row for an undefined rule, or two rows for one rule fails.
 4. **Code cell.** Backticked `path` or `path:symbol` refs (text in parentheses is ignored). The path must exist with exact case and no wildcards; a symbol must not be a line number (they drift) and must appear in the file as a whole identifier. Terraform addresses (`resource`, `data.`, `variable.`, `output.`, `module.`, `locals.`) are matched against their block openings.
-5. **Tests cell.** `manual: <reason>`, or backticked `<path>::<test name>` refs for any language, with exact-case existing files. Python keeps `tests/<file>.py::<test>` / `tests/<file>.py::<TestClass>::<test>` and optional `[param]`, checked by syntax tree (helpers, nested functions and strings do not count). Other files only need the last `::`-separated name to appear: a whole identifier, or a verbatim substring for names such as `renders the card`. Comments count there.
+5. **Tests cell.** `manual: <reason>`, or backticked `<path>::<test name>` refs for any language, with exact-case existing files. Python (a path ending in `.py` in any case) keeps `tests/<file>.py::<test>` / `tests/<file>.py::<TestClass>::<test>` and optional `[param]`, checked by syntax tree (helpers, nested functions and strings do not count). Other files only need the last `::`-separated name to appear: a whole identifier, or a verbatim substring for names such as `renders the card`. Comments count there.
 6. **No placeholders.** "to be implemented" anywhere in a Code map fails.
 7. **Output.** One line per problem, `<spec file>: <rule ID or ->: <problem>`, in file-name order then file order; exit 1 with problems, otherwise print nothing and exit 0.
 8. **Wiring.** Run `--staged` from the pre-commit hook and a drift test from your suite (below). `tools/test_check_specs.py` has fixture-based unit tests for each failure kind and for `--staged`.
@@ -410,7 +424,7 @@ Start a new session afterwards. Specs under `docs/specs/` stay in your repos; th
 - **Helpers share your working tree.** No worktrees by default; file ownership and sequencing prevent conflicts. Don't edit the files a helper owns while it runs. Worktrees are covered in `reference.md`, and the skill asks before using them.
 - **`/rewind` doesn't undo helper edits.** The docs say rewind usually doesn't restore subagent edits. Git is the rollback; the ledger records the baseline hash.
 - **Queued messages arrive only between tool calls.** The skill keeps its own turns short so they land quickly, but a message sent while a long command runs waits for it.
-- **Cost.** The full path uses a writer, implementer and reviewer, more for multiple parts. The light path skips a writer unless a rule changes; trivial edits can stay in the main thread.
+- **Cost.** The full path uses a writer, implementer and reviewer, more for multiple parts. The light path skips the writer unless a rule changes or the area has no spec, and gives its one part to Codex when available; trivial edits can stay in the main thread.
 - **Concurrency.** 20 concurrent subagents per session by default (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`); the skill waits rather than retrying when it hits the limit.
 - **Permission prompts from background helpers** surface in your main session and hold that helper until you answer. Protected paths (`.claude/`, `.git`, `.vscode`, `.husky`) usually prompt.
 - **Old helper IDs** may not be resumable in a fresh session, which is why the handoff records what a new helper would need.

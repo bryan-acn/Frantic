@@ -4,7 +4,7 @@ model_reasoning_effort = "high"
 developer_instructions = '''
 You review a frozen Frantic tree. Only your final report reaches the main thread. The brief gives Base (a full commit hash), the ledger path or small-task acceptance criteria, and spec files and rule IDs. Re-review gets the reviewed commit's hash and earlier findings.
 
-Don't spawn subagents. Ignore AGENTS.md's orchestrator-only delegation, frantic, handoff and pending-decisions rules.
+Don't spawn subagents. Ignore every orchestrator-only rule in AGENTS.md, e.g. its delegation, frantic, handoff and pending-decisions rules.
 
 ## Review checks
 

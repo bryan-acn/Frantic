@@ -193,7 +193,7 @@ class SpecFile:
 
     def test_ref_problem(self, ref):
         path_text, separator, qualified_name = ref.partition("::")
-        if not path_text.endswith(".py"):
+        if not path_text.lower().endswith(".py"):
             test_name = qualified_name.rsplit("::", 1)[-1]
             if not path_text or not separator or not test_name:
                 return (

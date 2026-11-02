@@ -495,6 +495,15 @@ def test_invalid_test_refs(tmp_path, tests, problem):
     assert row_problems(tmp_path, tests=tests) == [f"demo.md: DEMO-1: {problem}"]
 
 
+def test_upper_case_py_suffix_gets_the_python_form_check(tmp_path):
+    root = build_repo(tmp_path, {"demo.md": spec(rows=["| DEMO-1 | `app` | `tests/test_upper.PY::test_x` |"])})
+    (root / "tests" / "test_upper.PY").write_text("# test_x\n", encoding="utf-8")
+    assert check_specs.check(root) == [
+        "demo.md: DEMO-1: `tests/test_upper.PY::test_x`: not of the form "
+        "tests/<file>.py::<test_name> or tests/<file>.py::<TestClass>::<test_name>"
+    ]
+
+
 def test_test_file_that_does_not_parse(tmp_path):
     root = build_repo(tmp_path, {"demo.md": spec(rows=["| DEMO-1 | `app` | `tests/test_broken.py::test_x` |"])})
     (root / "tests" / "test_broken.py").write_text("def test_x(:\n    pass\n", encoding="utf-8")
