@@ -69,3 +69,9 @@ Entry format:
 - Root cause: I treated edits to the kit as work on a document, not as rules that bind the running session, and never re-read the changed sections.
 - Rule: after changing the kit mid-session, re-read the changed sections and apply any new rule to the current session at once (here: write the checkpoint).
 - Caught by: self (Promoted: no)
+
+## 2026-11-02 Stopped Codex run judged gone while it kept editing
+- What happened: after TaskStop on a Codex run's shell I listed the running `codex.exe` processes, decided they predated the run, and told the user nothing was left. The run was alive, kept editing under the old brief, and blocked the next resume.
+- Root cause: I compared process creation times in local time with log times in UTC, and assumed TaskStop ends the whole process tree.
+- Rule: compare times in one time zone, and confirm a process belongs to a run by its parent chain (the run's `timeout.exe`), not by its start time alone.
+- Caught by: self (Promoted: no)

@@ -86,7 +86,7 @@ The reference's Codex checks used codex-cli 0.164.0-alpha on Windows on 2026-11-
 
 - Extension binary locations on other platforms, the logged-out login-status exit code, and the error text when an account lacks a requested model.
 - Whether `-o` writes the report under `read-only`, and the convention that Codex loads AGENTS.md rather than CLAUDE.md. Briefs explicitly request CLAUDE.md when it holds the repo's rules.
-- Whether `timeout` or TaskStop also stops child processes on Windows, and whether resume preserves the working folder and sandbox through the documented overrides. Check git status against the assigned files afterwards.
+- Whether `timeout` stops a Codex run on Windows (TaskStop doesn't; see reference.md), and whether resume preserves the working folder and sandbox through the documented overrides. Check git status against the assigned files afterwards.
 
 The sandbox observations above are test results, not guarantees. For exact commands, model refresh steps and failure handling, see [Codex helpers in reference.md](skills/frantic/reference.md#codex-helpers).
 
