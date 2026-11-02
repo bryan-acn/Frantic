@@ -1,5 +1,5 @@
 {
-  "description": "Add the Frantic main-thread rules and the skill routing line to every session",
+  "description": "Add the Frantic main-thread rules and the skill routing line to every session, and write the handoff after automatic compaction",
   "hooks": {
     "SessionStart": [
       {
@@ -7,6 +7,18 @@
           {
             "type": "command",
             "command": "cat \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.md\""
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "matcher": "auto",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat \"${CLAUDE_PLUGIN_ROOT}/hooks/compaction-handoff.md\" >&2; exit 2",
+            "asyncRewake": true
           }
         ]
       }

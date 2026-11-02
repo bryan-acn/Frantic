@@ -26,6 +26,7 @@ License: TBD.
 | Spec templates | `templates/docs/specs/` | The spec format, with a worked example area |
 | Spec checker | `tools/check_specs.py`, `tools/test_check_specs.py` | Keeps every spec's code map pointing at real code and tests |
 | Plugin packaging (plugin install only) | `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `hooks/hooks.json`, `hooks/session-start.md` | Not used when you install by hand. See [Plugin install](#plugin-install-not-available-under-our-managed-settings) |
+| Compaction handoff hook (optional) | `hooks/compaction-handoff.md`, the PostCompact entry in `hooks/hooks.json` | Step 6 after automatic compaction: wakes Claude to write a checkpoint handoff. By hand, see step 2 of [Install](#install) |
 
 The kit works without the optional pieces (the AGENTS.md lines, spec templates and checker), but each one closes a gap: without the AGENTS.md lines nothing tells helpers working outside the skill to go spec first; without the checker a code map drifts silently.
 
@@ -125,6 +126,29 @@ Project level (one repo, shared with everyone who clones it): copy the same fold
 Read `templates/CLAUDE.md.snippet`, then append it to `~/.claude/CLAUDE.md` (create the file if missing). This is how the always-on main-thread rules and the routing line that makes Claude load the `frantic` skill get into every session; without it the skill rarely triggers and nothing tells the main thread to delegate. Delete the last line and the comment above it unless you use a dashboard that reads the pending-decisions file, in which case fill in your watcher command.
 
 On Windows PowerShell 5.1, don't append with `Add-Content` or `Set-Content` without checking the encoding; they can write the system code page. Pasting in an editor is the safe route.
+
+Optional: the handoff after automatic compaction. A PostCompact hook wakes Claude after every automatic compaction (idle compaction or the context limit; matcher `auto`, so `/compact` doesn't trigger it) to write a checkpoint handoff (section 8 of the skill) and tell you that you can run `/clear`; only you can run `/clear`. Copy `hooks/compaction-handoff.md` to `~/.claude/hooks/compaction-handoff.md`, then merge this into `~/.claude/settings.json` with an editor, replacing `<home>` with your home folder's absolute path written with forward slashes (e.g. `C:/Users/you`):
+
+```json
+{
+  "hooks": {
+    "PostCompact": [
+      {
+        "matcher": "auto",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat \"<home>/.claude/hooks/compaction-handoff.md\" >&2; exit 2",
+            "asyncRewake": true
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+`asyncRewake` runs the hook in the background; exit code 2 shows its stderr to Claude and wakes it even when the session is idle. The command needs `sh` (on Windows, Git Bash); whether it works under PowerShell isn't checked. With `allowManagedHooksOnly` in managed settings, user hooks are skipped (see [Plugin install](#plugin-install-not-available-under-our-managed-settings)), so the hook won't run; the rest of the install is unaffected.
 
 ### 3. The pending-decisions file
 
