@@ -9,6 +9,8 @@ The source of truth is the pending-decisions file that the main-thread rules nam
 
 Write each line as `- [<project>] Action in one sentence. Detail. Recommend: <option>.`
 
+Every project's session shares this file: re-read it right before writing, change only your own project's lines and keep all others byte for byte. When a proposal changes, remove its old line and add a new one (with a fresh tag for a yes/no item), so an old answer can't approve the new version.
+
 Yes/no items, only if CLAUDE.md says the user has a dashboard that reads this file: end the line with `{ask: yes-no <tag>}`, where `<tag>` is a fresh random 6-hex string, so the dashboard can show Yes and No buttons. If CLAUDE.md also names a watcher command that waits for the dashboard's answers, run it as a background command for the tags you asked; when it exits, treat each answer it prints as the user's answer, act on it, remove the line, and re-arm the watcher for the tags still open. At session start, run it once with a short timeout to pick up answers given while no session was watching. Without a dashboard, leave the markup out; the user answers in chat.
 
 1. Sync first. Add any ask from this conversation that is still waiting on the user and isn't in the file yet; remove lines that are already decided or done (check cheaply where it's a fact: e.g. `git status`, `git rev-list --count @{u}..HEAD`, or a helper's report). Don't read large files to do this.

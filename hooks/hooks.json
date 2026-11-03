@@ -1,5 +1,5 @@
 {
-  "description": "Add the Frantic main-thread rules and the skill routing line to every session, and write the handoff after automatic compaction",
+  "description": "Add the Frantic main-thread rules and the skill routing line to every session, and write the checkpoint handoff after automatic compaction during a Frantic run",
   "hooks": {
     "SessionStart": [
       {
