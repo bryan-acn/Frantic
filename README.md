@@ -8,13 +8,16 @@ License: TBD.
 
 ## The workflow
 
-Accuracy comes first, even when it costs more time or tokens. The remaining priorities are an available main thread, small and exact context, then wall-clock speed over token cost.
+You describe the change; Frantic plans it, farms it out and brings it back reviewed, while the main conversation stays free for you to keep talking. Accuracy comes first, ahead of speed and token cost.
 
-Each run pins one repo and uses `git -C <repo>`. Numbered spec rules define behaviour before implementation; changes users or security would notice require approval. For this kit's prose-only changes, the user-approved proposal is the gate; script behaviour remains spec-first.
+- **You decide the behaviour.** Before any code, a spec writer turns your request into numbered rules. Anything users or security would notice waits for your yes, and a vague request comes back as a question instead of a guess.
+- **Parallel work without collisions.** The change is split into parts that run in the background, and every file has one owner, so helpers never overwrite each other. You can add or correct instructions mid-run.
+- **Codex does the grunt work.** When the Codex CLI is available, implementation and mechanical edits go to Codex; Claude keeps the spec, the review and the final check.
+- **Reviewed before it reaches you.** The finished change is committed locally and checked against the spec, with the full test suite run on the same snapshot. A security fix counts as done only when tests with real attack payloads pass.
+- **Nothing lost if the session ends.** Progress is checkpointed during a run, and an end-of-day handoff lets the next session pick up where you left off.
+- **Decisions don't get buried.** Everything waiting on you goes to one pending-decisions list, which the task-list skill shows on request.
 
-Each file has one editing owner. A ledger records the baseline, helpers and decisions. After integration, a local feature-branch commit freezes the change. The full suite and reviewer use a detached worktree of that same commit. Security fixes require passing regression tests with actual attack payloads and benign inputs. Checkpoints preserve recovery state, including on the light path.
-
-The procedure lives in [SKILL.md](skills/frantic/SKILL.md), with a separate [Codex version](codex/skills/frantic/SKILL.md).
+How each step works is in [The pieces in detail](#the-pieces-in-detail) below and in [SKILL.md](skills/frantic/SKILL.md) ([Codex version](codex/skills/frantic/SKILL.md)).
 
 ## The pieces
 
