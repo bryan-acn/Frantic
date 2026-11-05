@@ -1,4 +1,4 @@
-"""Guard the five approved prose fixes in both versions of the kit."""
+"""Guard approved prose fixes and re-review decisions in both kits."""
 
 from pathlib import Path
 
@@ -9,13 +9,16 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SKILLS = ("skills/frantic/SKILL.md", "codex/skills/frantic/SKILL.md")
 IMPLEMENTERS = ("agents/implementer.md", "codex/agents/frantic_implementer.toml")
 DENIAL_GUIDES = (*SKILLS, "skills/frantic/reference.md", "README.md")
+STARTUP_RULES = ("hooks/session-start.md", "templates/CLAUDE.md.snippet")
 
 
 def read_prose(relative_path):
     return (REPO_ROOT / relative_path).read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("relative_path", (*SKILLS, *IMPLEMENTERS, "README.md"))
+@pytest.mark.parametrize(
+    "relative_path", (*SKILLS, *IMPLEMENTERS, "README.md", "templates/docs/specs/README.md")
+)
 def test_code_map_fill_follows_final_hash_check(relative_path):
     prose = read_prose(relative_path)
     assert "before-reporting hash check first, then fill" in prose
@@ -28,13 +31,31 @@ def test_code_map_fill_follows_final_hash_check(relative_path):
 @pytest.mark.parametrize("relative_path", DENIAL_GUIDES)
 def test_exec_denial_is_capability_limit_not_claude_refusal(relative_path):
     prose = read_prose(relative_path)
-    assert "command execution approval is not supported in exec mode" in prose
+    if relative_path == SKILLS[0]:
+        assert "See `reference.md` for exec-mode approval errors" in prose
+    else:
+        assert "command execution approval is not supported in exec mode" in prose
     assert "is a capability limit: hand the part to a Claude implementer" in prose
     assert "never rerun Codex with wider permissions" in prose
     assert "Claude Code permission prompt refused by the user or auto mode" in prose
     assert "is a refusal: never retry or re-dispatch; tell the user" in prose
     assert "a denied write alone does not establish incapability" not in prose.lower()
     assert "if unclear, treat it as refusal" not in prose.lower()
+
+
+@pytest.mark.parametrize("relative_path", (*DENIAL_GUIDES, *IMPLEMENTERS))
+def test_exec_denial_checks_assignment_before_capability(relative_path):
+    prose = read_prose(relative_path)
+    assert "write outside assigned files is a scope violation" in prose
+    assert "report to the main thread; no hand-off, no retry" in prose
+    assert "Denial for an assigned file the sandbox cannot reach" in prose
+    assert "is a capability limit:" in prose
+    assert "hand the part to a Claude implementer" in prose
+    assert "never rerun Codex with wider permissions" in prose
+    if relative_path in IMPLEMENTERS:
+        assert "report it for the main thread to hand the part" in prose
+    assert "A denial inside `codex exec`" not in prose
+    assert "A denial inside external `codex exec`" not in prose
 
 
 @pytest.mark.parametrize("relative_path", SKILLS)
@@ -57,6 +78,45 @@ def test_session_start_reads_its_own_handoff(relative_path):
     assert "the slug is the session's start folder path" in prose
     assert "read it before anything else" in prose
     assert "read that repo's `handoff.md`" not in prose
+
+
+@pytest.mark.parametrize("relative_path", (*SKILLS, *STARTUP_RULES, "README.md"))
+def test_handoff_twins_record_reciprocal_paths_and_archive_together(relative_path):
+    prose = read_prose(relative_path)
+    assert "Twin: <other handoff's full path>" in prose
+    assert "on its own line" in prose
+    assert "each copy" in prose
+    assert "rename both the handoff and its recorded twin" in prose
+    assert "to `handoff-<date>.md`" in prose
+
+
+@pytest.mark.parametrize("relative_path", (*STARTUP_RULES, SKILLS[1], "README.md"))
+def test_startup_checks_the_repo_named_in_handoff(relative_path):
+    prose = read_prose(relative_path)
+    assert "git -C <pinned repo> status --short" in prose
+    assert "git -C <pinned repo> branch --show-current" in prose
+    assert "using the repo path the handoff names" in prose
+    assert "check its state claims cheaply (git status, branch)" not in prose
+    assert "check its state claims cheaply (`git status`, branch)" not in prose
+
+
+@pytest.mark.parametrize("relative_path", STARTUP_RULES)
+def test_startup_defines_repo_for_delegated_commands(relative_path):
+    prose = read_prose(relative_path)
+    assert "`<repo>` means the pinned repo the handoff or ledger names" in prose
+    assert "(the start folder if none)" in prose
+
+
+@pytest.mark.parametrize("relative_path", SKILLS)
+def test_code_map_writer_exception_covers_fast_and_light_paths(relative_path):
+    prose = read_prose(relative_path)
+    fill_step = next(
+        line for line in prose.splitlines() if line.startswith("2. Where specs apply")
+    )
+    assert "On the fast or light path" in fill_step
+    assert "at most two rules, one implementer" in fill_step
+    assert "without a writer, after the hash check" in fill_step
+    assert "Rule changes still go to a writer and section 3's gate" in fill_step
 
 
 @pytest.mark.parametrize(

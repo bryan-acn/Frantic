@@ -902,3 +902,169 @@ def test_staged_temp_creation_failure_is_export_error(tmp_path, monkeypatch, cap
     captured = capsys.readouterr()
     assert (captured.out, captured.err) == ("", "The git index could not be read.\n")
 
+
+CONTROL_PAYLOADS = ["\x1b[31m", "\x1b]0;title\x07", "\x1b[2J", "\x07", "\x00", "\r", "\n", "\t", "\x7f", "\x9b", "\x85"]
+
+
+def assert_only_line_endings_are_controls(output):
+    assert output.endswith("\n")
+    for character in output[:-1]:
+        assert not (ord(character) < 32 or 127 <= ord(character) <= 159), repr(output)
+
+
+@pytest.mark.parametrize("payload", CONTROL_PAYLOADS)
+@pytest.mark.parametrize("location", ["spec-name", "cited-path", "read-error-path"])
+def test_control_payloads_are_escaped_in_every_output_path(tmp_path, monkeypatch, capsys, payload, location):
+    root = build_repo(tmp_path / "repo")
+    parent = root / ("docs/specs" if location == "spec-name" else "app")
+    suffix = ".md" if location == "spec-name" else ".py"
+    candidate = parent / ("payload" + payload + suffix)
+    content = spec(rows=["| DEMO-1 | `app/missing.py` | manual: checked |"] ) if location == "spec-name" else CORE_PY
+    try:
+        candidate.write_bytes(content.encode())
+        on_disk = True
+    except (OSError, ValueError):
+        # Windows forbids C0 filename characters; all platforms forbid NUL.
+        on_disk = False
+    if location in ("spec-name", "cited-path"):
+        source = candidate if location == "spec-name" and on_disk else root / "docs/specs/demo.md"
+        checker = check_specs.SpecFile(root, source, {})
+        if location == "spec-name":
+            checker.name = candidate.name
+            if not on_disk:
+                checker.report(0, "DEMO-1", "fixture problem")
+        else:
+            # Keep embedded LF/NEL in one ref, independent of Markdown line splitting.
+            reference = candidate.relative_to(root).as_posix() + ":missing_symbol"
+            for problem in checker.code_cell_problems(f"`{reference}`"):
+                checker.report(0, "DEMO-1", problem)
+        problems = checker.check()
+        monkeypatch.setattr(check_specs, "check", lambda project_root: problems)
+        expected_code = 1
+    else:
+        original_read = Path.read_text
+        def unreadable(path, *arguments, **keywords):
+            if path.name == "demo.md":
+                raise PermissionError(13, "fixture read error", str(candidate))
+            return original_read(path, *arguments, **keywords)
+        monkeypatch.setattr(Path, "read_text", unreadable)
+        if not on_disk:
+            original_resolve = Path.resolve
+            def resolve_synthetic(path, *arguments, **keywords):
+                return path if path == candidate else original_resolve(path, *arguments, **keywords)
+            monkeypatch.setattr(Path, "resolve", resolve_synthetic)
+        expected_code = 2
+    monkeypatch.setattr(Path, "cwd", classmethod(lambda cls: root))
+    assert check_specs.main([]) == expected_code
+    captured = capsys.readouterr()
+    output = captured.err if location == "read-error-path" else captured.out
+    assert (captured.out if location == "read-error-path" else captured.err) == ""
+    assert_only_line_endings_are_controls(output)
+    escaped = "".join({"\r": "\\r", "\n": "\\n", "\t": "\\t"}.get(character, f"\\x{ord(character):02x}")
+                      if ord(character) < 32 or 127 <= ord(character) <= 159 else character for character in payload)
+    assert "payload" + escaped + suffix in output
+
+
+@pytest.mark.parametrize("name", ["with spaces.py", "café.py"])
+@pytest.mark.parametrize("read_error", [False, True])
+def test_output_preserves_spaces_and_non_ascii_letters(tmp_path, monkeypatch, capsys, name, read_error):
+    root = build_repo(tmp_path / "repo", {"demo.md": spec(rows=[f"| DEMO-1 | `app/{name}:missing` | manual: checked |"] )})
+    target = root / "app" / name
+    target.write_bytes(CORE_PY.encode())
+    if read_error:
+        original_read = Path.read_text
+        def unreadable(path, *arguments, **keywords):
+            if path == target:
+                raise PermissionError(13, "fixture", str(path))
+            return original_read(path, *arguments, **keywords)
+        monkeypatch.setattr(Path, "read_text", unreadable)
+    monkeypatch.setattr(Path, "cwd", classmethod(lambda cls: root))
+    assert check_specs.main([]) == (2 if read_error else 1)
+    captured = capsys.readouterr()
+    assert name in (captured.err if read_error else captured.out)
+
+
+def test_output_escapes_all_c0_del_and_c1_characters(capsys):
+    text = "".join(chr(value) for value in [*range(32), *range(127, 160)])
+    check_specs.print_output_line(text)
+    output = capsys.readouterr().out
+    assert_only_line_endings_are_controls(output)
+    assert len(output.split("\\")) == 66
+
+
+def make_test_junction(link, target, working_directory):
+    environment = {**os.environ, "SPEC_TEST_LINK": str(link), "SPEC_TEST_TARGET": str(target)}
+    result = subprocess.run(["powershell", "-NoProfile", "-Command",
+        "New-Item -ItemType Junction -Path $env:SPEC_TEST_LINK -Target $env:SPEC_TEST_TARGET -ErrorAction Stop | Out-Null"],
+        cwd=working_directory, env=environment, capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows directory junctions")
+@pytest.mark.parametrize("junction_location", ["specs", "docs", "root"])
+def test_spec_discovery_junction_containment(tmp_path, monkeypatch, capsys, junction_location):
+    root = tmp_path / "repo"
+    root.mkdir()
+    marker = "PRIVATE_OUTSIDE_SPEC_CONTENT"
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    if junction_location == "specs":
+        (root / "docs").mkdir()
+        make_test_junction(root / "docs/specs", outside, root)
+        (outside / "x.md").write_bytes(("- **" + marker).encode())
+    elif junction_location == "docs":
+        (outside / "specs").mkdir()
+        (outside / "specs/x.md").write_bytes(("- **" + marker).encode())
+        make_test_junction(root / "docs", outside, root)
+    else:
+        build_repo(root)
+        make_test_junction(tmp_path / "root-link", root, root)
+    original_read = Path.read_text
+    def guarded_read(path, *arguments, **keywords):
+        assert path.resolve().is_relative_to(root.resolve()), "outside spec was read"
+        return original_read(path, *arguments, **keywords)
+    monkeypatch.setattr(Path, "read_text", guarded_read)
+    checked_root = tmp_path / "root-link" if junction_location == "root" else root
+    monkeypatch.setattr(Path, "cwd", classmethod(lambda cls: checked_root))
+    assert check_specs.main([]) == (0 if junction_location == "root" else 1)
+    captured = capsys.readouterr()
+    assert captured.err == "" and marker not in captured.out
+    if junction_location != "root":
+        assert captured.out == "x.md: -: spec file resolves outside the project root\n"
+    else:
+        assert captured.out == ""
+
+
+@pytest.mark.parametrize("kind", ["absolute", "relative", "directory", "internal"])
+def test_spec_discovery_symbolic_link_containment(tmp_path, monkeypatch, capsys, kind):
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "docs").mkdir()
+    marker = "PRIVATE_OUTSIDE_SPEC_CONTENT"
+    outside = tmp_path / "outside.md"
+    outside.write_bytes(("- **" + marker).encode())
+    if kind == "directory":
+        external_folder = tmp_path / "external-specs"
+        external_folder.mkdir()
+        (external_folder / "x.md").write_bytes(outside.read_bytes())
+        make_link_or_skip(root / "docs/specs", external_folder, directory=True)
+    else:
+        (root / "docs/specs").mkdir()
+        if kind == "internal":
+            (root / "inside.md").write_bytes(spec(rows=["| DEMO-1 | `inside.md` | manual: checked |"] ).encode())
+            make_link_or_skip(root / "docs/specs/in.md", "../../inside.md")
+        else:
+            make_link_or_skip(root / "docs/specs/out.md", outside if kind == "absolute" else "../../../outside.md")
+    original_read = Path.read_text
+    def guarded_read(path, *arguments, **keywords):
+        assert path.resolve().is_relative_to(root.resolve()), "outside spec was read"
+        return original_read(path, *arguments, **keywords)
+    monkeypatch.setattr(Path, "read_text", guarded_read)
+    monkeypatch.setattr(Path, "cwd", classmethod(lambda cls: root))
+    assert check_specs.main([]) == (0 if kind == "internal" else 1)
+    captured = capsys.readouterr()
+    assert captured.err == "" and marker not in captured.out
+    if kind != "internal":
+        assert len(captured.out.splitlines()) == 1
+        assert "spec file resolves outside the project root" in captured.out
+

@@ -388,6 +388,17 @@ def quote(text, limit=60):
     return '"' + (text if len(text) <= limit else text[:limit] + "...") + '"'
 
 
+def escape_output(text):
+    escapes = {"\r": "\\r", "\n": "\\n", "\t": "\\t"}
+    return "".join(escapes.get(character, f"\\x{ord(character):02x}")
+                   if ord(character) < 32 or 127 <= ord(character) <= 159 else character
+                   for character in text)
+
+
+def print_output_line(text, *, file=None):
+    print(escape_output(text), file=file)
+
+
 class IndexExportError(Exception):
     """The git index could not be exported into a temporary folder."""
 
@@ -404,7 +415,7 @@ class SpecsUnreadable(Exception):
             except (OSError, ValueError, RuntimeError):
                 pass
             else:
-                message += ": " + relative_path.replace("\r", "\\r").replace("\n", "\\n")
+                message += ": " + relative_path
         super().__init__(message + ".")
 
 
@@ -416,6 +427,9 @@ def check(root):
         spec_paths = sorted((root / "docs" / "specs").glob("*.md"), key=lambda path: path.name)
         for path in spec_paths:
             if path.name == "README.md":
+                continue
+            if not path.resolve().is_relative_to(root.resolve()):
+                problems.append(f"{path.name}: -: spec file resolves outside the project root")
                 continue
             problems += SpecFile(root, path, first_definition_file).check()
     except OSError as error:
@@ -444,7 +458,7 @@ def check_staged(root):
 
 def report_missing_specs(root):
     if not (Path(root) / "docs" / "specs").is_dir():
-        print("docs/specs not found; nothing to check.", file=sys.stderr)
+        print_output_line("docs/specs not found; nothing to check.", file=sys.stderr)
 
 
 def main(arguments):
@@ -456,17 +470,19 @@ def main(arguments):
             report_missing_specs(root)
             problems = check(root)
         else:
-            print("usage: python check_specs.py [--staged] (run from the project root)", file=sys.stderr)
+            print_output_line("usage: python check_specs.py [--staged] (run from the project root)", file=sys.stderr)
             return 2
     except IndexExportError:
-        print("The git index could not be read.", file=sys.stderr)
+        print_output_line("The git index could not be read.", file=sys.stderr)
         return 2
     except SpecsUnreadable as error:
-        print(str(error), file=sys.stderr)
+        print_output_line(str(error), file=sys.stderr)
         return 2
     if problems:
-        sys.stdout.reconfigure(errors="backslashreplace")
-        print("\n".join(problems))
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(errors="backslashreplace")
+        for problem in problems:
+            print_output_line(problem)
         return 1
     return 0
 

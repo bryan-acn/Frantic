@@ -32,7 +32,7 @@ def local_timestamp(value):
         raise TimestampOutOfRange from error
 
 
-def read_entries(path, *, codex=False, parse_timestamps=True):
+def read_entries(path, *, parse_timestamps=True):
     entries = []
     skipped = 0
     with path.open("rb") as transcript:
@@ -54,15 +54,6 @@ def read_entries(path, *, codex=False, parse_timestamps=True):
                 continue
             except (ValueError, TypeError):
                 timestamp = None
-            if (codex and timestamp is not None and entry.get("type") == "session_meta"
-                    and isinstance(entry.get("payload"), dict)):
-                try:
-                    local_timestamp(entry["payload"].get("timestamp"))
-                except TimestampOutOfRange:
-                    skipped += 1
-                    entry["payload"]["timestamp"] = None
-                except (ValueError, TypeError):
-                    pass
             entries.append((entry, timestamp))
     return entries, skipped
 
@@ -182,8 +173,10 @@ def helper_metadata(transcript_path):
     try:
         metadata = json.loads(metadata_path.read_bytes())
     except (FileNotFoundError, ValueError, UnicodeError):
-        return {}
-    return metadata if isinstance(metadata, dict) else {}
+        return {}, 0
+    except OSError:
+        return {}, 1
+    return (metadata if isinstance(metadata, dict) else {}), 0
 
 
 def stage_for(agent_id, agents, metadata):
@@ -357,7 +350,8 @@ def session_metrics(session_path, selected_date):
             nested_agents.update(linked_agents)
         loaded.append((agent_id, entries))
         if agent_id is not None:
-            metadata[agent_id] = helper_metadata(path)
+            metadata[agent_id], unreadable_metadata = helper_metadata(path)
+            skipped += unreadable_metadata
     stages = {stage: Counter() for stage in STAGES}
     helpers = Counter()
     for agent_id in spawned_today:
@@ -400,11 +394,21 @@ def read_codex_sessions(codex_home):
         return [], 0
     for path in paths:
         try:
-            entries, invalid_lines = read_entries(path, codex=True)
+            entries, invalid_lines = read_entries(path)
         except OSError:
             skipped += 1
             continue
         skipped += invalid_lines
+        for entry, timestamp in entries:
+            if (timestamp is not None and entry.get("type") == "session_meta"
+                    and isinstance(entry.get("payload"), dict)):
+                try:
+                    local_timestamp(entry["payload"].get("timestamp"))
+                except TimestampOutOfRange:
+                    skipped += 1
+                    entry["payload"]["timestamp"] = None
+                except (ValueError, TypeError):
+                    pass
         metadata = next((entry.get("payload") for entry, _ in entries
                          if entry.get("type") == "session_meta"), None)
         if isinstance(metadata, dict) and isinstance(metadata.get("id"), str):

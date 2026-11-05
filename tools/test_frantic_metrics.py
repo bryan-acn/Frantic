@@ -805,3 +805,84 @@ def test_unparseable_metadata_timestamp_does_not_count_as_out_of_range(tmp_path)
     assert "Skipped lines: 0" in report
     assert report_cells(report, "helper count codex helpers") == ["0", "0"]
     assert report_cells(report, "codex helpers") == ["50 / 60 / 30 / 10"] * 2
+
+
+@pytest.mark.parametrize("call_type,result_type,expected_stage,expected_count", [
+    ("user", "user", "other helpers", 0),
+    ("assistant", "assistant", "other helpers", 0),
+    ("assistant", "user", "implementer", 1),
+])
+def test_agent_link_entry_types_control_stage_and_count(tmp_path, call_type, result_type, expected_stage, expected_count):
+    call = agent_call("spawn")
+    call["type"] = call_type
+    result = agent_result("spawn", "helper")
+    result["type"] = result_type
+    path = write_transcript(tmp_path / "12345678-session.jsonl", [call, result])
+    write_transcript(tmp_path / "12345678-session/subagents/agent-helper.jsonl", [assistant("helper", output=75)])
+    session = frantic_metrics.session_metrics(path, DAY)
+    assert session["stages"][expected_stage]["output"] == 75
+    assert session["helpers"]["implementer"] == expected_count
+
+
+@pytest.mark.parametrize("entry_type,expected", [("assistant", 2), ("user", 0)])
+def test_review_fork_entry_type_controls_descendant_exclusion(tmp_path, entry_type, expected):
+    write_transcript(tmp_path / "12345678-session.jsonl", [agent_call("spawn", agent_type="reviewer"),
+                                                         agent_result("spawn", "parent")])
+    fork = incoming(0)
+    fork["type"] = entry_type
+    fork["toolUseResult"] = {"status": "forked", "commandName": "code-review", "agentId": "child"}
+    folder = tmp_path / "12345678-session/subagents"
+    write_transcript(folder / "agent-parent.jsonl", [fork])
+    for agent_id, parent in (("child", "parent"), ("descendant", "child")):
+        write_transcript(folder / f"agent-{agent_id}.jsonl", [assistant(agent_id)])
+        (folder / f"agent-{agent_id}.meta.json").write_bytes(json.dumps({"parentAgentId": parent}).encode())
+    report = run_report(tmp_path)
+    assert report_cells(report, "nested helpers") == [str(expected)] * 2
+    assert report_cells(report, "reviewer")[0].startswith("20 / 40 / 60 / 0 /")
+
+
+@pytest.mark.parametrize("entry_type,expected", [("user", 0), ("assistant", 1)])
+def test_respawned_agent_call_requires_assistant_entry(tmp_path, entry_type, expected):
+    second = agent_call("second", seconds=1)
+    second["type"] = entry_type
+    write_transcript(tmp_path / "12345678-session.jsonl", [agent_call("first"), second])
+    assert report_cells(run_report(tmp_path), "respawned parts") == [str(expected)] * 2
+
+
+@pytest.mark.parametrize("has_agent_call", [False, True])
+@pytest.mark.parametrize("failure", ["directory", "permission", "mid-read", "missing"])
+def test_unreadable_helper_metadata_is_absent_and_counted(tmp_path, monkeypatch, capsys, has_agent_call, failure):
+    auxiliary_scan_fixture(tmp_path)
+    session_path = tmp_path / "12345678-session.jsonl"
+    if has_agent_call:
+        with session_path.open("ab") as stream:
+            for entry in (agent_call("spawn"), agent_result("spawn", "x")):
+                stream.write((json.dumps(entry) + "\n").encode())
+    helper_path = write_transcript(tmp_path / "12345678-session/subagents/agent-x.jsonl", [assistant("helper-x", output=75)])
+    baseline = run_report_in_process(tmp_path, monkeypatch, capsys)
+    metadata_path = helper_path.with_suffix(".meta.json")
+    if failure == "directory":
+        metadata_path.mkdir()
+    elif failure != "missing":
+        metadata_path.write_bytes(b'{"agentType":"reviewer"}')
+        original_open = Path.open
+        class UnreadableMetadata:
+            def __enter__(self):
+                return self
+            def __exit__(self, *arguments):
+                return False
+            def read(self):
+                # The underlying read consumed bytes before raising: no partial metadata is usable.
+                with original_open(metadata_path, "rb") as stream:
+                    stream.read(10)
+                raise PermissionError(13, "fixture read error", str(metadata_path))
+        def unreadable(path, *arguments, **keywords):
+            if path == metadata_path:
+                if failure == "mid-read":
+                    return UnreadableMetadata()
+                raise PermissionError(13, "fixture permission error", str(path))
+            return original_open(path, *arguments, **keywords)
+        monkeypatch.setattr(Path, "open", unreadable)
+    report = run_report_in_process(tmp_path, monkeypatch, capsys)
+    assert report == baseline.replace("Skipped lines: 0", "Skipped lines: " + ("0" if failure == "missing" else "1"))
+    assert report_cells(report, "implementer" if has_agent_call else "other helpers")[0].startswith("75 / 20 / 30 / 0 /")
