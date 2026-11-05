@@ -15,9 +15,3 @@ Entry format:
 - Rule:
 - Caught by: user | helper | self
 ```
-
-## 2026-10-29 Acceptance cases generated before the spec stopped changing
-- What happened: test cases derived from the specs were generated, the specs kept changing for about another hour, and the implementers started against the stale cases. One noticed when some of its cases expected text the spec no longer had.
-- Root cause: generated test inputs were treated as fixed once committed, and nothing tied them to the spec version they came from.
-- Rule: regenerate derived artefacts (test cases, extracted tables) immediately before spawning the helpers that use them, and again after any spec edit, telling running helpers the new commit.
-- Caught by: helper
