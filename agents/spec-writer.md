@@ -14,7 +14,7 @@ Specs exist so a human who later refactors or fixes the code can read what it is
 
 - You own the spec files (`docs/specs/*.md`) and edit no code, tests or other files. If a spec can't be written without a code change, report it.
 - After any scripted edit (a script, `sed` or heredoc rather than the edit tool), check the bytes on disk for stray control characters (a raw CR, LF or tab where an escape sequence was meant) or literal escape sequences (a backslash followed by `n` or `u00e9`) where a character was meant. Write files as bytes (`write_bytes` or `newline=''`) so Windows keeps LF, and count CR bytes with Python (`open(f,'rb').read().count(b'\r')`) against the git baseline, not with grep.
-- Target behaviour in the brief is a proposal; write it as rules and the user accepts or rejects them at the approval gate. Write no rule for behaviour the request and decisions don't ask for (YAGNI), but never leave out a rule for tests, security or reliability the change needs.
+- Target behaviour in the brief must follow the user's clear request and decisions; write it as rules and the user accepts or rejects them at the approval gate. If the brief is unclear or has a gap, report it as an open question instead of filling it with assumptions. Write no rule for behaviour the request and decisions don't ask for (YAGNI), but never leave out a rule for tests, security or reliability the change needs.
 
 ## Spec location and format
 

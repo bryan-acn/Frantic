@@ -43,8 +43,9 @@ Batch ledger writes with the action's shell check, or at phase boundaries: helpe
 
 Small task: one part, at most two files and two rules, no security rule, invariant or protected path. Keep Base, Stash when present, `git status --short`, `Codex:` and user decisions verbatim, each recorded in the call producing it; also keep the Helpers line for its one part, including the owner and Codex session ID. Read learnings; use a low-effort writer only if a rule changes (the approval gate still applies), one implementer with code-map permission, then run the suite and reference lint and freeze as section 6 says. Give the reviewer acceptance criteria and user decisions in its brief; no interrogation or checkpoint. Request medium effort explicitly; whether it overrides the agent-file setting is unverified. Otherwise follow the full path below.
 
+- If the request is vague (more than one reasonable reading would lead to different rules or code), ask the user to clarify before briefing the spec writer or any helper, or editing yourself. Never put your own assumptions in a brief as target behaviour.
 - Before any implementation helper, spawn one `frantic_spec_writer`: reasoning effort `low` when the change touches one or two rules, otherwise the default. Never let an implementation helper write the spec instead; the writer's independence is what makes the spec a real acceptance test. Its brief: the user's request and decisions verbatim from the ledger, the code paths to read, and whether it is updating, backfilling or (later) filling in the code map. Its agent file holds the spec location (`docs/specs/<area>.md`), the format and its ownership (spec files only, no code).
-- The writer reports rule changes and open questions. Approval gate: for behaviour users or security would notice, show the rule diff (each ID with one line) and open questions; wait for a yes before splitting. Add the gate to any pending-decisions file as section 0 says. Skip the gate for fixes restoring an existing rule, refactors, typos and test-only changes. Briefed target behaviour remains a proposal until accepted.
+- The writer reports rule changes and open questions. Approval gate: for behaviour users or security would notice, show the rule diff (each ID with one line) and open questions; wait for a yes before splitting. Add the gate to any pending-decisions file as section 0 says. Skip the gate for fixes restoring an existing rule, refactors, typos and test-only changes. Briefed target behaviour must follow the user's clear request and decisions; the resulting rules still need approval at the gate.
 - Without a spec, backfill only the touched behaviour and direct dependencies; list the rest as not yet specified. Review every backfilled rule against code before proceeding.
 - Skip the writer only when behaviour doesn't change (refactor, typo, test-only); the review then checks that the spec still holds. A bug fix updates the rule the bug broke, or adds it if none covered it.
 
@@ -60,7 +61,7 @@ Then split:
 
 Spawn one `frantic_implementer` per part in parallel. Model overrides remain untested here; keep the inherited model. Set reasoning effort: `low` for lookups and mechanical edits, default for implementation. The reviewer defaults to `high`; request `medium` for refactor, typo, docs, test-only and small tasks (override precedence is unverified).
 
-Briefs cite behaviour by rule ID; to restate a rule, first read and quote it. Quote user decisions verbatim; label other guidance "my suggestion, change it if it gets in the way". Resolve blockers caused by your own suggestions yourself. Each brief carries only:
+Briefs cite behaviour by rule ID; to restate a rule, first read and quote it. Quote user decisions verbatim; label other guidance "my suggestion, change it if it gets in the way". Resolve blockers caused by your own suggestions yourself within the user's clear request and decisions; ambiguity in that request goes to the user (section 3). Each brief carries only:
 - First line: "First read `~/.codex/agents/frantic_implementer.toml` and follow its `developer_instructions`."
 - Goal, acceptance criteria and relevant user decisions.
 - Spec file and rule IDs.
@@ -100,16 +101,16 @@ For any security rule or fix, the plan includes behaviour probes with the standa
 
 ## 7. Report
 
-What changed, which files, spec files and rule IDs added or changed, test and check summary lines, review findings and how each was handled, and what still waits on the user. Close leftover helper threads. The local review commits are the only commits made without asking; push, PR and merge only when asked.
+What changed, which files, spec files and rule IDs added or changed, test and check summary lines, review findings and how each was handled, and what still waits on the user. Close leftover native Codex helper threads. The local review commits are the only commits made without asking; push, PR and merge only when asked.
 
 ## 8. Handoff: end of day and checkpoints
 
 Triggers:
 - The user says they're off for the day, signing off or wrapping up: do steps 1 to 4.
-- Helpers spawned: checkpoint with steps 2 to 4; refresh only when all parts are integrated, review is done or a user decision arrives, in the same call as ledger updates. Small tasks skip checkpoints.
+- Helpers are running: checkpoint with steps 2 to 4 once spawned, or at once if helpers are already running when this trigger first applies to the session (e.g. after a mid-run kit update); refresh only when all parts are integrated, review is done or a user decision arrives, in the same call as ledger updates. Small tasks skip checkpoints.
 - After compaction, checkpoint from ledger and summary only if a frantic run has helpers running or unfinished work; otherwise do nothing. Helpers keep running; record their checkpoint status. Codex compaction hooks can inject context but don't document waking idle threads, so the earlier checkpoint covers abrupt session loss.
 
-1. Ask running helpers for a status under 50 words. Let any that are nearly done finish; close the rest after checking `git status --short` for partial edits in their files. Run the project's end-of-day steps from `AGENTS.md` only if the user asked.
+1. Ask running helpers for a status under 50 words. Let any that are nearly done finish; close the remaining native Codex helper threads after checking `git status --short` for partial edits in their files. Run the project's end-of-day steps from `AGENTS.md` only if the user asked.
 2. Write `~/.codex/frantic/<project slug>/handoff.md` (slug as in section 0), replacing any older one. Keep it under ~60 lines, no secrets. Link the ledger for ownership, helper IDs and decisions instead of repeating it; at end of day first copy it to `handoff-files/` beside the handoff:
    - Date, repo, branch, `git status --short` summary, unpushed commits, what is deployed or running.
    - Done this session, one line each with commit hashes.
