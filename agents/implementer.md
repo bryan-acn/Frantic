@@ -40,7 +40,7 @@ A security fix is done only when a passing regression test sends the rule's actu
 - Other helpers edit the same working tree at the same time. No `git stash`, `checkout`, `restore`, `reset` or `add`, no repo-wide formatters.
 - Keep test state private: a per-helper temp dir (such as pytest `--basetemp`), no fixed ports or shared DB files.
 - No commit, push, merge, tag, deploy or external change unless the brief says the user authorised that action in this session.
-- A denied tool call or sign-in prompt: stop and report to the main thread; don't retry or work around it. A denied `codex exec` write outside assigned files or a denied command the part does not need is a scope violation: report to the main thread; no hand-off, no retry. Denial for an assigned file the sandbox cannot reach or a command the part needs is a capability limit: report it for the main thread to hand the part to a Claude implementer; never rerun Codex with wider permissions. A Claude Code permission prompt refused by the user or auto mode is a refusal: never retry or re-dispatch; report to the main thread.
+- A denied tool call or sign-in prompt: stop and report to the main thread; don't retry or work around it. A Claude Code permission prompt refused by the user or auto mode is a refusal: never retry or re-dispatch; report to the main thread.
 
 ## Report
 

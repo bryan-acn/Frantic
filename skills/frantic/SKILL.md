@@ -15,7 +15,7 @@ Helpers: `frantic:spec-writer`, `frantic:implementer` and `frantic:reviewer` (dr
 
 - Re-read the latest messages right before spawning editing helpers.
 - After changing this kit mid-session, re-read the changed sections and apply new rules to the current session at once.
-- Pin one repo per run: record its absolute path, name it in every brief and run main-thread git commands as `git -C <repo> ...` (shorthand below). Handoffs, learnings and metrics use the session's start-folder project folder (section 8).
+- Pin one repo per run: record its absolute path in every brief; run main-thread git as `git -C <repo> ...`. Handoffs, learnings and metrics use the session's start-folder project folder (section 8), with handoff twins when the pinned repo differs.
 - Do checks needing only one or two commands (grep, scan) yourself; never also delegate them.
 - If a blanket answer covers items with differing recommendations, confirm its meaning in one line before acting against a recommendation.
 - Between unrelated tasks, suggest `/clear` so old context doesn't crowd the new one; write the handoff (section 8) first if anything is still open.
@@ -42,7 +42,7 @@ Never spend a tool call on the ledger alone: append its lines in the same shell 
 - If the request is vague (more than one reasonable reading would lead to different rules or code), ask the user to clarify before briefing the spec writer or any helper, or editing yourself. Never put your own assumptions in a brief as target behaviour.
 - Where specs apply, before implementation spawn one `frantic:spec-writer` per spec file, in parallel for independent files: effort `low` for one or two rules, otherwise unset. Implementers never write specs. Brief: repo, verbatim user request and decisions, paths to read, and updating, backfilling or code-map fill-in.
 - The writer reports the rules added or changed, and any open questions. Approval gate: when the change alters behaviour users or security would notice (a new feature, a changed rule, a new or changed security rule), show the user the rule diff (each ID with one line) plus the open questions, and wait for a yes before the split. If the main-thread rules name a pending-decisions file, also add the gate there as one yes/no item, as the task-list skill says, and remove it once answered. Skip the gate for bug fixes that restore an existing rule, refactors, typos and test-only changes; otherwise put only the open questions to the user. Target behaviour in the writer's brief must follow the user's clear request and decisions; the resulting rules still need approval at the gate.
-- An area with no spec yet (the writer was introduced late in the project): the writer first backfills only the behaviour the change touches and what it directly depends on, and lists the rest of the area as not yet specified. A review checks every backfilled rule against the code before the normal spec-first flow applies.
+- Without a spec, the writer backfills touched behaviour and direct dependencies; lists the rest as not yet specified. Section 6's frozen-commit review checks every backfilled rule against the code.
 - Skip the writer for unchanged behaviour (refactor, typo, test-only) or section 1's kit-prose exception; review still checks applicable rules. A bug fix updates the broken rule or adds the missing one.
 
 Then split:
@@ -66,7 +66,7 @@ One helper per part, all in one message: Agent calls for Claude parts, backgroun
 
 - The spec writer, the reviewer and any part touching an invariant or security rule in CLAUDE.md or AGENTS.md get no `model` override, so they inherit the main model.
 - Codex model names are as of 2026-11-02. Refreshing them, the `-m` and effort rules, the command and finding its session ID: `reference.md`, Codex helpers.
-- A failed part escalates one tier at most, then goes to a `frantic:implementer` with no override.
+- A failed part (excluding scope violations) escalates one tier at most, then goes to a `frantic:implementer` with no override.
 
 For spec briefs, record content hashes with `git -C <repo> hash-object <file>` for every cited spec and generated test-case file. Keep approved spec edits uncommitted until freeze. Regenerate derived artefacts immediately before spawning consumers and after every spec edit; bind cases to current spec hashes. Send running helpers refreshed hashes (Codex: queue for resume after exit); restart stopped helpers from refreshed briefs only. Implementers verify hashes before starting and before reporting; missing or changed hashes mean stop and report. On the fast or light path, run the before-reporting hash check first, then fill authorised code-map cells as the last edit. Report the checked hashes and that cells were filled afterwards; the post-fill spec hash differs by design.
 
@@ -89,7 +89,7 @@ In every brief, name the repo and cite applicable rule IDs; grep before quoting 
   2. Read its progress file, then SendMessage asking for a status under 50 words. It arrives only at its next tool round, so a hung command won't see it.
   3. Still nothing: TaskStop, check `git status --short` for partial edits in its files, then resume or respawn with a narrower brief that says what to keep.
 - Failed on an API error: resume it with SendMessage once the error clears.
-- A denied `codex exec` write outside assigned files or a denied command the part does not need is a scope violation: report to the main thread; no hand-off, no retry. Denial for an assigned file the sandbox cannot reach or a command the part needs is a capability limit: hand the part to a Claude implementer; never rerun Codex with wider permissions. A Claude Code permission prompt refused by the user or auto mode is a refusal: never retry or re-dispatch; tell the user. See `reference.md` for exec-mode approval errors.
+- Inside `codex exec`, a denied write outside assigned files or a denied command the part does not need is a scope violation: tell the user; no hand-off, no retry, never escalate. Inside `codex exec`, denial for an assigned file the sandbox cannot reach or a command the part needs is a capability limit: hand the part to a Claude implementer; never rerun Codex with wider permissions. A Claude Code permission prompt refused by the user or auto mode is a refusal: never retry or re-dispatch; tell the user. See `reference.md` for exec-mode approval errors.
 - Edits outside its files (`git status --short` against the map): ask the owner or the user; don't revert by hand.
 - Before any shared-tree rewrite (`stash`, `checkout`, `reset`, `restore`, `filter-branch`, `rebase`), check the ledger's Helpers lines; never rewrite while any run. `stash create` is read-only. Compare via `git show <Base>:<path>` or a scratchpad worktree.
 - Conflicting reports: settle with one grep or test, never by picking the surer-sounding one.
@@ -98,7 +98,7 @@ In every brief, name the repo and cite applicable rule IDs; grep before quoting 
 
 ## 6. Integrate, freeze, review
 
-Dispatch each step below as soon as its inputs are ready, never behind a pending result it doesn't use (a test run, a review); tell the user what is running, background shells included (they don't show in the agent list).
+Dispatch each step when inputs are ready, never behind unrelated pending results; tell the user what is running, including background shells (absent from the agent list).
 
 1. After all parts report, check `git status --short` and `git diff --stat <Stash, else Base>` against ownership. Only reported cross-file edits or interface mismatches need a fix-up helper (Codex standard unless section 3 excepts it; otherwise `frantic:implementer`). Otherwise run CLAUDE.md's lint, format and encoding checks yourself; keep summaries.
 2. Where specs apply, parallel spec writers fill only Code and Tests cells (section 5's resume rule). On the fast path (at most two rules, one implementer) or section 3's light path (its limits apply), the implementer fills authorised cells without a writer, after the hash check (section 4). Rule changes still go to a writer and section 3's gate.
@@ -106,10 +106,10 @@ Dispatch each step below as soon as its inputs are ready, never behind a pending
 4. After pre-commit checks, commit locally on a feature branch, never the default branch; no push. Stage only owned and spec files. Expand map directories/globs to reported changed files checked against status; pass concrete paths to `git add -- <paths>` and `git commit -m <message> -- <paths>`. Unrelated staged/unstaged changes stay out. `security-review` needs commits.
 5. Record the frozen commit's full hash; create a detached scratchpad worktree of it. In parallel:
    - Run the full suite yourself there as a background shell command; keep its hash and summary. Use `git -C <frozen worktree>` there; never test the shared tree. Recreate required dependencies without copying unrelated changes.
-   - Spawn one background `frantic:reviewer`: repo, Base, frozen hash/worktree, ledger (plus light-path acceptance criteria and user asks), applicable spec files/content hashes/rule IDs or approved proposal, scratchpad. Work in the frozen worktree, whose HEAD is that hash; review `git diff <Base>..<frozen hash>`. Effort `medium` for refactor, typo, test-only, docs and light path; otherwise `high`.
+   - Spawn one background `frantic:reviewer`: repo, Base, frozen hash/worktree, ledger (plus light-path acceptance criteria and user asks), applicable spec files/content hashes/rule IDs or approved proposal, scratchpad. Work in the frozen worktree, whose HEAD is that hash; review `git diff <Base>..<frozen hash>`. Effort `medium` for refactor, typo, test-only, docs and light path; otherwise `high` (the Agent call's effort replaces the definition's; assumed, not verified in docs).
    Never run review skills from the main thread; the turn waits on them.
 6. Except on the light path, interrogate the owner once using the reviewer's "Questions for the implementer" and findings or decisions contradicting rules or the approved proposal; at most five questions per part. Use SendMessage or `codex exec resume`. To judge answers or disputes, read the cited rule or proposal and `git diff <Base>..<frozen hash> -- <file>` for that file only; no whole files/full diffs. Record keep (rule/proposal justifies), change (finding with regression test where applicable), or gap (spec writer and section 3's gate; for kit prose, clarify the proposal with the user).
-7. Send real findings to the owner or fresh helper (section 5; resume Codex), with regression tests and instructions to grep/fix every instance. Push back on conflicts with user decisions and tell the user. A security rule or fix is done only when regression tests send its CWE attack payloads plus benign inputs and pass.
+7. Send real findings to the owner or fresh helper (section 5; resume Codex), with regression tests and instructions to grep/fix instances in assigned files and report others for forwarding to their owners (section 5). Push back on conflicts with user decisions and tell the user. A security rule or fix is done only when regression tests send its CWE attack payloads plus benign inputs and pass.
 8. Commit fixes as step 4, including all reported new/changed files; rerun the full suite on that frozen commit as step 5. Re-review at most once, only for behaviour changes beyond finding lines; give the earlier reviewed hash and findings, covering `git diff <reviewed commit>..<new frozen hash>`. Report remaining issues instead of looping.
 
 ## 7. Report
@@ -118,13 +118,13 @@ Report changes, files, spec rules, test/check summaries, findings and dispositio
 
 ## 8. Handoff: end of day and after compaction
 
-Three triggers:
-- The user says they're off for the day, signing off or wrapping up: do steps 1 to 5.
-- Helpers are running: the primary safety net, including light tasks. Write steps 2, 3 and 5 once spawned; refresh at section 2's phase boundaries and user decisions, with ledger updates.
-- Compaction hook during a run: steps 2, 3 and 5 from ledger and summary; helpers keep running, recorded as such. Managed `allowManagedHooksOnly` skips user hooks, so this trigger may never fire; rely on the helpers-running checkpoint.
+Triggers:
+- User sign-off (off for the day, signing off or wrapping up): steps 1 to 5.
+- Helpers are running: the primary safety net, including light tasks. Write steps 2 and 3 once spawned; refresh at section 2's phase boundaries and user decisions, with ledger updates.
+- Compaction hook during a run: steps 2 and 3 from ledger and summary; helpers keep running, recorded as such. Managed `allowManagedHooksOnly` skips user hooks, so this trigger may never fire; rely on the helpers-running checkpoint.
 
 1. Ask running Claude helpers for a status under 50 words; for a Codex helper, which can't be messaged, read its progress file and whether its shell is still running instead. Let any that are nearly done finish; TaskStop the remaining Claude helpers after checking `git status --short` for partial edits in their files. For Codex runs, follow `reference.md`, Codex helpers. Run the project's end-of-day steps from CLAUDE.md or AGENTS.md only if the user asked (e.g. stopping a dev environment).
-2. If the pinned repo changed since the previous checkpoint, rename the old recorded twin, if present, to `handoff-<date>.md` before writing the new handoff. Write `~/.claude/projects/<start-folder slug>/handoff.md`; replace the old file, under ~60 lines, no secrets. Slug: start-folder path with non-alphanumeric characters replaced by `-`, where transcripts live. If the pinned repo differs, also copy the handoff to `~/.claude/projects/<repo slug>/handoff.md`. In each copy, record `Twin: <other handoff's full path>` on its own line; keep durable links pointing to start-folder files. After reading at session start, rename both the handoff and its recorded twin, if present, to `handoff-<date>.md`. First copy the ledger to `handoff-files/` beside the original at every checkpoint/sign-off; link it for ownership, IDs and decisions:
+2. If the pinned repo changed since the previous checkpoint, rename the old recorded twin, if present, to `handoff-<date>.md` (add `-2`, `-3`, etc. before `.md` if taken) before writing the new handoff. Write `~/.claude/projects/<start-folder slug>/handoff.md`; replace the old file, under ~60 lines, no secrets. Slug: start-folder path with non-alphanumeric characters replaced by `-`, where transcripts live. If the pinned repo differs, also copy the handoff to `~/.claude/projects/<repo slug>/handoff.md`. In both copies, record `Twin: <other handoff's full path>` on its own line; keep durable links pointing to start-folder files. After reading at session start, rename both the handoff and its recorded twin, if present, to `handoff-<date>.md` (add `-2`, `-3`, etc. before `.md` if taken). Copy the ledger to `handoff-files/` beside the original first at every checkpoint/sign-off; link it for ownership, IDs and decisions (the ledger wins where they differ):
    - Date, pinned repo's absolute path, branch, `git status --short` summary, unpushed commits, what is deployed or running.
    - Done this session, one line each with commit hashes.
    - In progress: part, partial edits, progress, and what a new helper needs beyond the ledger; old IDs may not resume.
@@ -132,8 +132,8 @@ Three triggers:
    - Decisions made this session that aren't in CLAUDE.md, AGENTS.md or the ledger, verbatim; propose adding the durable ones.
    - Gotchas learned (e.g. a sign-in that only worked on retry).
    - Copy other scratchpad artefacts worth keeping to the same `handoff-files/`; list their paths.
-3. If the main-thread rules name a pending-decisions file, make sure everything waiting on the user is in it, and the handoff links to it instead of repeating it; otherwise list those items in the handoff.
+3. Tell the user the handoff path. If main-thread rules name a pending-decisions file, put pending asks there and link it; otherwise list them in the handoff.
 4. End of day only, with at least two distinct incidents today (new learning, failed/redone helper, review needing fixes, user correction) and usable Codex: run `${CLAUDE_SKILL_DIR}/self-review.md`, including its live repo opt-out check.
-5. Tell the user in one line the handoff path and that they can run /clear (only the user can); the main-thread rules read the handoff at the start of the cleared session. If step 4 started the critic, add that it runs in the background and they needn't wait for it.
+5. Tell the user the handoff path; at end of day, after step 1, add that they can run /clear (only the user can); the main-thread rules read the handoff at the start of the cleared session. If step 4 started the critic, say it runs in the background; no need to wait.
 
 Worktrees, scale-out, limits and Codex helpers: `${CLAUDE_SKILL_DIR}/reference.md`. Read it only when one comes up.
