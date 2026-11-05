@@ -406,7 +406,7 @@ class IndexExportError(Exception):
 class SpecsUnreadable(Exception):
     def __init__(self, root, error):
         message = "The specs could not be checked because a file could not be read"
-        if error.filename:
+        if getattr(error, "filename", None):
             try:
                 path = Path(error.filename)
                 if not path.is_absolute():
@@ -432,7 +432,7 @@ def check(root):
                 problems.append(f"{path.name}: -: spec file resolves outside the project root")
                 continue
             problems += SpecFile(root, path, first_definition_file).check()
-    except OSError as error:
+    except (OSError, RuntimeError) as error:
         raise SpecsUnreadable(root, error) from error
     return problems
 

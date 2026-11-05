@@ -605,7 +605,7 @@ def main():
             sessions.append(session)
         foreign_links, unreadable_files = other_project_links(arguments.project_folder.resolve())
         skipped += unreadable_files
-    except OSError:
+    except (OSError, RuntimeError):
         parser.exit(1, "Cannot read project transcripts.\n")
     codex_sessions, codex_skipped = read_codex_sessions(arguments.codex_home)
     unlinked = add_codex_metrics(sessions, codex_sessions, arguments.date, foreign_links)

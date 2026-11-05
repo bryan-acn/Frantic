@@ -46,9 +46,10 @@ def test_exec_denial_is_capability_limit_not_claude_refusal(relative_path):
 @pytest.mark.parametrize("relative_path", (*DENIAL_GUIDES, *IMPLEMENTERS))
 def test_exec_denial_checks_assignment_before_capability(relative_path):
     prose = read_prose(relative_path)
-    assert "write outside assigned files is a scope violation" in prose
+    assert "write outside assigned files or a denied command the part does not need is a scope violation" in prose
     assert "report to the main thread; no hand-off, no retry" in prose
     assert "Denial for an assigned file the sandbox cannot reach" in prose
+    assert "or a command the part needs is a capability limit:" in prose
     assert "is a capability limit:" in prose
     assert "hand the part to a Claude implementer" in prose
     assert "never rerun Codex with wider permissions" in prose
@@ -68,6 +69,26 @@ def test_handoff_uses_start_folder_with_repo_copy(relative_path):
     assert "start-folder project folder" in prose
     assert "<start-folder slug>/learnings.md" in prose
     assert "regardless of the session's start folder" not in prose
+
+
+@pytest.mark.parametrize("relative_path", (*SKILLS, "README.md"))
+def test_checkpoint_archives_old_twin_before_repo_change(relative_path):
+    prose = read_prose(relative_path)
+    assert "If the pinned repo changed since the previous checkpoint" in prose
+    assert "rename the old recorded twin, if present, to `handoff-<date>.md` before writing the new handoff" in prose
+
+
+@pytest.mark.parametrize("relative_path", IMPLEMENTERS)
+def test_helper_refusals_report_to_main_thread_in_host_terms(relative_path):
+    prose = read_prose(relative_path)
+    assert "never retry or re-dispatch; report to the main thread" in prose
+    assert "tell the user" not in prose
+    if relative_path == IMPLEMENTERS[0]:
+        assert "Claude Code permission prompt refused by the user or auto mode" in prose
+        assert "Native approval refusals" not in prose
+    else:
+        assert "Native approval refusals" in prose
+        assert "Claude Code permission prompt" not in prose
 
 
 @pytest.mark.parametrize(
@@ -96,6 +117,7 @@ def test_startup_checks_the_repo_named_in_handoff(relative_path):
     assert "git -C <pinned repo> status --short" in prose
     assert "git -C <pinned repo> branch --show-current" in prose
     assert "using the repo path the handoff names" in prose
+    assert "using the repo path the handoff names, or the start folder if none" in prose
     assert "check its state claims cheaply (git status, branch)" not in prose
     assert "check its state claims cheaply (`git status`, branch)" not in prose
 
@@ -113,8 +135,8 @@ def test_code_map_writer_exception_covers_fast_and_light_paths(relative_path):
     fill_step = next(
         line for line in prose.splitlines() if line.startswith("2. Where specs apply")
     )
-    assert "On the fast or light path" in fill_step
-    assert "at most two rules, one implementer" in fill_step
+    assert "On the fast path (at most two rules, one implementer)" in fill_step
+    assert "or section 3's light path (its limits apply)" in fill_step
     assert "without a writer, after the hash check" in fill_step
     assert "Rule changes still go to a writer and section 3's gate" in fill_step
 

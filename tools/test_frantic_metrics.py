@@ -619,6 +619,24 @@ def test_invalid_project_and_unreadable_transcripts(tmp_path, monkeypatch, capsy
     assert captured.out == "" and captured.err == "Cannot read project transcripts.\n"
 
 
+def test_project_resolve_loop_reports_one_read_error(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), str(tmp_path), "--codex-home", str(tmp_path / "codex")])
+    original_resolve = Path.resolve
+
+    def resolve_with_loop(path, *arguments, **keywords):
+        if path == tmp_path:
+            raise RuntimeError(f"Symlink loop from {path}")
+        return original_resolve(path, *arguments, **keywords)
+
+    monkeypatch.setattr(Path, "resolve", resolve_with_loop)
+    with pytest.raises(SystemExit) as error:
+        frantic_metrics.main()
+    assert error.value.code == 1
+    captured = capsys.readouterr()
+    assert captured.out == "" and captured.err == "Cannot read project transcripts.\n"
+    assert "Traceback" not in captured.err and str(tmp_path) not in captured.err
+
+
 def run_report_in_process(project, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", [str(SCRIPT), str(project), "--date", DAY.isoformat(),
                                      "--codex-home", str(project.parent.parent / "codex")])

@@ -825,6 +825,26 @@ def test_python_filename_form_precedes_file_lookup(tmp_path, reference, problem)
     assert problems == ([] if problem is None else [f"demo.md: DEMO-1: `{reference}`: {problem}"])
 
 
+@pytest.mark.parametrize("loop_location", ["spec", "root"])
+def test_resolve_loop_reports_one_read_error(tmp_path, monkeypatch, capsys, loop_location):
+    root = build_repo(tmp_path / "repo")
+    original_resolve = Path.resolve
+    target = root / "docs/specs/demo.md" if loop_location == "spec" else root
+
+    def resolve_with_loop(path, *arguments, **keywords):
+        if path == target:
+            raise RuntimeError(f"Symlink loop from {path}")
+        return original_resolve(path, *arguments, **keywords)
+
+    monkeypatch.setattr(Path, "resolve", resolve_with_loop)
+    monkeypatch.setattr(Path, "cwd", classmethod(lambda cls: root))
+    assert check_specs.main([]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "The specs could not be checked because a file could not be read.\n"
+    assert "Traceback" not in captured.err and str(root) not in captured.err
+
+
 def test_directory_spec_reports_read_error_and_suppresses_prior_problems(tmp_path):
     root = build_repo(tmp_path, {"a.md": spec(rows=["| DEMO-1 | `missing.py` | manual: checked |"] )})
     (root / "docs/specs/broken.md").mkdir()
