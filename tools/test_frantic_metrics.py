@@ -17,6 +17,15 @@ START = datetime(2026, 10, 20, 12).astimezone()
 MARKER = "PRIVATE_MESSAGE_AND_TOOL_CONTENT"
 
 
+@pytest.fixture
+def tmp_path(tmp_path_factory):
+    # Every project has its own projects parent; sibling scans cannot see another test.
+    root = tmp_path_factory.mktemp("metrics")
+    project = root / "projects" / "project"
+    project.mkdir(parents=True)
+    return project
+
+
 def assistant(message_id, seconds=0, output=10, cache_write=0, hour_write=0, content=None):
     return {"type": "assistant", "timestamp": (START + timedelta(seconds=seconds)).isoformat(),
             "message": {"id": message_id, "content": content or [{"type": "text", "text": MARKER}],
@@ -37,8 +46,10 @@ def incoming(seconds, tool_result=False):
                         if tool_result else MARKER}}
 
 
-def run_report(project, selected_date=DAY):
-    completed = subprocess.run([sys.executable, "-I", str(SCRIPT), str(project), "--date", selected_date.isoformat()],
+def run_report(project, selected_date=DAY, codex_home=None):
+    codex_home = codex_home or project.parent.parent / "codex"
+    completed = subprocess.run([sys.executable, "-I", str(SCRIPT), str(project), "--date", selected_date.isoformat(),
+                                "--codex-home", str(codex_home)],
                                capture_output=True, text=True, timeout=15)
     assert completed.returncode == 0, completed.stderr
     assert completed.stderr == ""
@@ -192,7 +203,8 @@ def test_default_date_is_local_today(tmp_path):
     entry = assistant("today")
     entry["timestamp"] = datetime.now().astimezone().isoformat()
     write_transcript(tmp_path / "12345678-session.jsonl", [entry])
-    completed = subprocess.run([sys.executable, "-I", str(SCRIPT), str(tmp_path)],
+    completed = subprocess.run([sys.executable, "-I", str(SCRIPT), str(tmp_path),
+                                "--codex-home", str(tmp_path.parent.parent / "codex")],
                                capture_output=True, text=True, timeout=15)
     assert completed.returncode == 0
     assert "12345678" in completed.stdout
@@ -213,3 +225,394 @@ def test_timestamp_offset_uses_local_day():
     utc_timestamp = START.astimezone(timezone.utc).isoformat()
     assert frantic_metrics.local_timestamp(timestamp).date() == DAY
     assert frantic_metrics.local_timestamp(utc_timestamp).date() == DAY
+
+
+def codex_entry(kind, payload, seconds=0):
+    return {"type": kind, "timestamp": (START + timedelta(seconds=seconds)).isoformat(), "payload": payload}
+
+
+def codex_tokens(run_id, response_id="response", seconds=0, **changes):
+    usage = {"input_tokens": 100, "cached_input_tokens": 30, "cache_write_input_tokens": 10, "output_tokens": 50}
+    usage.update(changes)
+    return codex_entry("token_usage_record", {"session_id": run_id, "thread_id": run_id,
+                                              "response_id": response_id, "usage": usage}, seconds)
+
+
+def write_codex(project, run_id, entries=(), seconds=0, parent=None, source="exec", thread_source="user"):
+    metadata = {"id": run_id, "timestamp": (START + timedelta(seconds=seconds)).isoformat(),
+                "source": source, "thread_source": thread_source, "cwd": MARKER}
+    if parent:
+        metadata.update(parent_thread_id=parent, session_id=parent)
+    path = project.parent.parent / "codex" / "sessions" / "2020" / "01" / "01" / f"rollout-{run_id}.jsonl"
+    return write_transcript(path, [codex_entry("session_meta", metadata, seconds), *entries])
+
+
+def link_entry(run_id, seconds=0):
+    entry = incoming(seconds, tool_result=True)
+    entry["message"]["content"][0]["content"] = json.dumps({"thread_id": run_id})
+    return entry
+
+
+def report_cells(report, row):
+    return next(line.split(" | ")[1:] for line in report.splitlines() if line.startswith(row + " | "))
+
+
+def agent_call(tool_id, seconds=0, description="part", agent_type="implementer", name="Agent", command=None):
+    arguments = {"description": description, "subagent_type": agent_type, "prompt": MARKER}
+    if command is not None:
+        arguments = {"command": command}
+    return assistant("message-" + tool_id, seconds, content=[{"type": "tool_use", "name": name,
+                                                            "id": tool_id, "input": arguments}])
+
+
+def agent_result(tool_id, agent_id, seconds=0):
+    entry = incoming(seconds, tool_result=True)
+    entry["message"]["content"][0]["tool_use_id"] = tool_id
+    entry["toolUseResult"] = {"agentId": agent_id}
+    return entry
+
+
+def test_codex_linked_raw_tokens_and_claude_shares(tmp_path):
+    write_transcript(tmp_path / "12345678-session.jsonl", [assistant("claude"), link_entry("run")])
+    write_codex(tmp_path, "run", [codex_tokens("run")])
+    report = run_report(tmp_path)
+    assert report_cells(report, "main thread") == ["10 / 20 / 30 / 0 / 100.0"] * 2
+    assert report_cells(report, "codex helpers") == ["50 / 60 / 30 / 10"] * 2
+    assert report_cells(report, "helper count codex helpers") == ["1", "1"]
+    assert report_cells(report, "unlinked codex") == ["-", "0 / 0 / 0 / 0 / 0"]
+
+
+def test_codex_only_activity_selects_session_and_resumed_old_rollout(tmp_path):
+    write_transcript(tmp_path / "12345678-session.jsonl", [link_entry("old-run", -86400)])
+    write_codex(tmp_path, "old-run", [codex_tokens("old-run", seconds=120)], seconds=-86400)
+    report = run_report(tmp_path)
+    assert report_cells(report, "stage") == ["12345678", "totals"]
+    assert report_cells(report, "main thread") == ["0 / 0 / 0 / 0 / 0.0"] * 2
+    assert report_cells(report, "codex helpers") == ["50 / 60 / 30 / 10"] * 2
+    assert report_cells(report, "helper count codex helpers") == ["0", "0"]
+
+
+@pytest.mark.parametrize("text", ["run", '{"session_id":"run"}', '{"thread_id":"run-extra"}',
+                                  '{"not_thread_id":"run"}', 'thread_id: run'])
+def test_codex_near_matches_do_not_link(tmp_path, text):
+    entry = incoming(0)
+    entry["message"]["content"] = text
+    write_transcript(tmp_path / "12345678-session.jsonl", [entry])
+    write_codex(tmp_path, "run", [codex_tokens("run")])
+    report = run_report(tmp_path)
+    assert report_cells(report, "codex helpers") == ["0 / 0 / 0 / 0"] * 2
+    assert report_cells(report, "unlinked codex") == ["-", "1 / 50 / 60 / 30 / 10"]
+
+
+@pytest.mark.parametrize("first_seconds, expected", [(-60, "50 / 60 / 30 / 10"), (0, "50 / 60 / 30 / 10"),
+                                                        (60, "0 / 0 / 0 / 0")])
+def test_codex_duplicate_links_use_earliest_then_filename(tmp_path, first_seconds, expected):
+    write_transcript(tmp_path / "11111111-first.jsonl", [link_entry("run", first_seconds)])
+    write_transcript(tmp_path / "22222222-second.jsonl", [link_entry("run")])
+    write_codex(tmp_path, "run", [codex_tokens("run")])
+    cells = report_cells(run_report(tmp_path), "codex helpers")
+    assert cells[0] == expected
+    assert sorted(cells[:2]) == ["0 / 0 / 0 / 0", "50 / 60 / 30 / 10"]
+    assert cells[2] == "50 / 60 / 30 / 10"
+
+
+def test_codex_helper_transcript_link_and_subthread_tokens(tmp_path):
+    write_transcript(tmp_path / "12345678-session.jsonl", [assistant("main")])
+    write_transcript(tmp_path / "12345678-session/subagents/agent-helper.jsonl", [link_entry("run")])
+    write_codex(tmp_path, "run", [codex_tokens("run")])
+    write_codex(tmp_path, "child", [codex_tokens("child", "child-response")], parent="run", thread_source="subagent")
+    write_codex(tmp_path, "guardian", [codex_tokens("run", "guardian-response")], parent="run", thread_source="guardian_review")
+    write_codex(tmp_path, "old-child", [], seconds=-86400, parent="run", thread_source="subagent")
+    report = run_report(tmp_path)
+    assert report_cells(report, "codex helpers") == ["150 / 180 / 90 / 30"] * 2
+    assert report_cells(report, "helper count codex helpers") == ["1", "1"]
+    assert report_cells(report, "nested helpers") == ["1", "1"]
+
+
+def test_codex_response_deduplication_and_day_filter(tmp_path):
+    write_transcript(tmp_path / "12345678-session.jsonl", [link_entry("run")])
+    record = codex_tokens("run")
+    write_codex(tmp_path, "run", [record, record, codex_tokens("run", "yesterday", -86400)])
+    write_codex(tmp_path, "child", [record], parent="run", thread_source="subagent")
+    assert report_cells(run_report(tmp_path), "codex helpers") == ["50 / 60 / 30 / 10"] * 2
+
+
+@pytest.mark.parametrize("field, value", [("input_tokens", None), ("output_tokens", -1), ("output_tokens", True),
+    ("cached_input_tokens", 101), ("cache_write_input_tokens", 71), ("input_tokens", "100"),
+    ("cache_write_input_tokens", 0.0)])
+def test_codex_invalid_usage_ignored_without_skips(tmp_path, field, value):
+    record = codex_tokens("run", **{field: value})
+    if value is None:
+        del record["payload"]["usage"][field]
+    write_transcript(tmp_path / "12345678-session.jsonl", [link_entry("run")])
+    write_codex(tmp_path, "run", [record])
+    report = run_report(tmp_path)
+    assert report_cells(report, "codex helpers") == ["0 / 0 / 0 / 0"] * 2
+    assert "Skipped lines: 0" in report
+
+
+def test_codex_skipped_lines_and_missing_home(tmp_path):
+    write_transcript(tmp_path / "12345678-session.jsonl", [assistant("main"), []])
+    path = write_codex(tmp_path, "run", [[], {}, {"type": "token_usage_record"}])
+    with path.open("ab") as stream:
+        stream.write(b'not-json\nnull\n')
+    assert "Skipped lines: 4" in run_report(tmp_path)
+    assert "Skipped lines: 1" in run_report(tmp_path, codex_home=tmp_path / "missing")
+
+
+def test_unreadable_codex_home_is_empty(tmp_path, monkeypatch):
+    def unreadable(*arguments, **keywords):
+        raise PermissionError("fixture")
+    monkeypatch.setattr(Path, "rglob", unreadable)
+    assert frantic_metrics.read_codex_sessions(tmp_path) == ([], 0)
+
+
+def test_wall_clock_day_bounds_and_sum(tmp_path):
+    write_transcript(tmp_path / "11111111-session.jsonl", [incoming(-86400), link_entry("run"), incoming(119)])
+    write_transcript(tmp_path / "11111111-session/subagents/agent-child.jsonl", [incoming(150)])
+    write_codex(tmp_path, "run", [codex_tokens("run", seconds=239)])
+    write_transcript(tmp_path / "22222222-session.jsonl", [incoming(0), incoming(119), incoming(86400)])
+    assert report_cells(run_report(tmp_path), "wall-clock minutes") == ["3", "1", "4"]
+
+
+@pytest.mark.parametrize("skill", ["code-review", "plugin:security-review"])
+def test_review_skill_and_descendants_excluded_from_nested(tmp_path, skill):
+    path = write_transcript(tmp_path / "12345678-session.jsonl", [agent_call("spawn", agent_type="reviewer"),
+                                                               agent_result("spawn", "parent")])
+    folder = tmp_path / "12345678-session/subagents"
+    fork = incoming(1)
+    fork["toolUseResult"] = {"status": "forked", "commandName": skill, "agentId": "review"}
+    write_transcript(folder / "agent-parent.jsonl", [fork, agent_call("nested"), agent_result("nested", "regular")])
+    for agent_id, parent in (("review", "parent"), ("descendant", "review"), ("regular", "parent")):
+        write_transcript(folder / f"agent-{agent_id}.jsonl", [assistant(agent_id)])
+        (folder / f"agent-{agent_id}.meta.json").write_bytes(json.dumps({"parentAgentId": parent}).encode())
+    session = frantic_metrics.session_metrics(path, DAY)
+    assert session["nested helpers"] == 1
+    assert session["stages"]["reviewer"]["output"] == 40
+
+
+def test_claude_dedupe_across_transcripts_and_metadata_fallback(tmp_path):
+    path = write_transcript(tmp_path / "12345678-session.jsonl", [assistant("shared")])
+    folder = tmp_path / "12345678-session/subagents"
+    write_transcript(folder / "agent-helper.jsonl", [assistant("shared"), assistant("unique")])
+    (folder / "agent-helper.meta.json").write_bytes(b'{"agentType":"frantic:spec-writer"}')
+    session = frantic_metrics.session_metrics(path, DAY)
+    assert session["stages"]["main thread"]["output"] == 10
+    assert session["stages"]["spec writer"]["output"] == 10
+    metadata = {"first": {"parentAgentId": "second", "agentType": "implementer"},
+                "second": {"parentAgentId": "first"}}
+    assert frantic_metrics.stage_for("first", {}, metadata) == "implementer"
+
+
+@pytest.mark.parametrize("field, value", [("output_tokens", False), ("input_tokens", None),
+    ("cache_read_input_tokens", -1), ("cache_creation_input_tokens", 1.5)])
+def test_claude_invalid_counts_add_no_tokens(tmp_path, field, value):
+    entry = assistant("invalid")
+    entry["message"]["usage"][field] = value
+    write_transcript(tmp_path / "12345678-session.jsonl", [entry])
+    report = run_report(tmp_path)
+    assert report_cells(report, "main thread") == ["0 / 0 / 0 / 0 / 0.0"] * 2
+    assert "Skipped lines: 0" in report
+
+
+def test_claude_invalid_hour_cache_write(tmp_path):
+    write_transcript(tmp_path / "12345678-session.jsonl", [assistant("invalid", cache_write=1, hour_write=2)])
+    assert report_cells(run_report(tmp_path), "main thread") == ["0 / 0 / 0 / 0 / 0.0"] * 2
+
+
+def test_claude_failed_helpers_and_respawned_parts(tmp_path):
+    entries = [agent_call("old", -86400), agent_result("old", "failed", -86400),
+               agent_call("again"), agent_result("again", "new"),
+               agent_call("different-type", agent_type="reviewer"),
+               agent_call("different-part", description="other")]
+    for seconds, agent_id, status in ((0, "failed", "failed"), (1, "failed", "stopped"),
+                                     (2, "new", "killed"), (3, "nested", "failed"), (4, "new", "completed")):
+        entry = incoming(seconds)
+        entry["message"]["content"] = f"<task-notification><task-id>{agent_id}</task-id><status>{status}</status><summary>{MARKER}</summary></task-notification>"
+        entries.append(entry)
+    write_transcript(tmp_path / "12345678-session.jsonl", entries)
+    report = run_report(tmp_path)
+    assert report_cells(report, "failed or stopped helpers") == ["2", "2"]
+    assert report_cells(report, "respawned parts") == ["1", "1"]
+    assert report_cells(report, "helper count implementer") == ["1", "1"]
+
+
+@pytest.mark.parametrize("events, expected", [
+    ([("task_started", 0)], 1),
+    ([("task_started", 0), ("turn_aborted", 1), ("task_complete", 2)], 1),
+    ([("task_started", 0), ("task_complete", 86400)], 0),
+    ([("task_started", -86400), ("turn_aborted", 0)], 0),
+    ([("task_started", 0), ("task_complete", 1)], 0),
+    ([("task_complete", -1), ("task_started", 0)], 1),
+])
+def test_codex_failed_or_unfinished_turns(tmp_path, events, expected):
+    write_transcript(tmp_path / "12345678-session.jsonl", [link_entry("run")])
+    write_codex(tmp_path, "run", [codex_entry("event_msg", {"type": kind, "turn_id": "turn"}, seconds)
+                                  for kind, seconds in events])
+    assert report_cells(run_report(tmp_path), "failed or stopped helpers") == [str(expected)] * 2
+
+
+@pytest.mark.parametrize("command, parts", [
+    ('codex exec -o "/tmp/codex-part-report.md" "prompt"', ["part"]),
+    (r'codex exec -o "C:\scratch pad\codex-part-report.md" "prompt"', ["part"]),
+    ("codex exec -o '/tmp/codex-part-report.md' prompt", ["part"]),
+    ('codex exec resume id -o "codex-part-report.md"', []),
+    ('codex exec -o "codex-part-report-2.md"', []),
+    ('codex exec -o "other-part-report.md"', []),
+    ('codex -o "codex-part-report.md"', []),
+    ('echo "codex exec -o codex-part-report.md"', []),
+])
+def test_fresh_codex_launch_shapes(command, parts):
+    assert frantic_metrics.fresh_codex_parts(command) == parts
+
+
+def test_codex_respawns_count_fresh_launches_only(tmp_path):
+    commands = [('codex exec -o "C:/scratch/codex-part-report.md"', -86400),
+                ('codex exec -o "/other/codex-part-report.md"', 0),
+                ('codex exec resume id -o "codex-part-report.md"', 1),
+                ('codex exec -o "codex-part-report-2.md"', 2),
+                ('codex exec -o "codex-another-report.md"', 3),
+                ('codex exec -o "codex-part-report.md"', 4)]
+    entries = [agent_call(str(index), seconds, name="Bash", command=command)
+               for index, (command, seconds) in enumerate(commands)]
+    entries.append(entries[-1])
+    write_transcript(tmp_path / "12345678-session.jsonl", entries)
+    assert report_cells(run_report(tmp_path), "respawned parts") == ["2", "2"]
+
+
+@pytest.mark.parametrize("helper_link", [False, True])
+def test_unlinked_excludes_other_projects_and_non_exec_runs(tmp_path, helper_link):
+    write_transcript(tmp_path / "12345678-session.jsonl", [assistant("main")])
+    sibling = tmp_path.parent / "sibling"
+    write_transcript(sibling / "other.jsonl", [] if helper_link else [link_entry("other-run")])
+    if helper_link:
+        write_transcript(sibling / "other/subagents/agent-other.jsonl", [link_entry("other-run")])
+    write_codex(tmp_path, "other-run", [codex_tokens("other-run", "other-response")])
+    write_codex(tmp_path, "interactive", [codex_tokens("interactive", "interactive-response")], source="vscode")
+    write_codex(tmp_path, "unlinked", [codex_tokens("unlinked", "unlinked-response")])
+    write_codex(tmp_path, "child", [codex_tokens("unlinked", "child-response")], parent="unlinked", thread_source="subagent")
+    write_codex(tmp_path, "old", [codex_tokens("old", "old-response", -86400)], seconds=-86400)
+    report = run_report(tmp_path)
+    assert report_cells(report, "unlinked codex") == ["-", "1 / 100 / 120 / 60 / 20"]
+    assert report_cells(report, "codex helpers") == ["0 / 0 / 0 / 0"] * 2
+    assert report_cells(report, "nested helpers") == ["0", "0"]
+    assert report_cells(report, "wall-clock minutes") == ["0", "0"]
+
+
+def test_content_free_security_payloads_and_benign_numbers(tmp_path):
+    linked_id = MARKER + "_LINKED_SESSION"
+    unlinked_id = MARKER + "_UNLINKED_SESSION"
+    entries = [assistant("private-response"), link_entry(linked_id),
+               agent_call("tool", description=MARKER, agent_type=MARKER), agent_result("tool", MARKER + "_AGENT"),
+               agent_call("bash", name="Bash", command=f'codex exec -o "codex-{MARKER}-report.md" "{MARKER}"')]
+    notification = incoming(30)
+    notification["message"]["content"] = f"<task-notification><task-id>{MARKER}_AGENT</task-id><status>failed</status><summary>{MARKER}</summary></task-notification>"
+    entries.append(notification)
+    write_transcript(tmp_path / f"12345678-{MARKER}.jsonl", entries)
+    write_transcript(tmp_path / f"{MARKER}.jsonl", [assistant("unknown")])
+    for run_id in (linked_id, unlinked_id):
+        write_codex(tmp_path, run_id, [codex_tokens(run_id, run_id + "_RESPONSE"),
+            codex_entry("response_item", {"content": MARKER}),
+            codex_entry("event_msg", {"type": "task_started", "turn_id": MARKER + "_TURN"})])
+        write_codex(tmp_path, run_id + "_THREAD", [codex_tokens(run_id, run_id + "_CHILD_RESPONSE")],
+                    parent=run_id, thread_source="subagent")
+    report = run_report(tmp_path)
+    assert MARKER not in report
+    assert "private-response" not in report and "tool" not in report
+    assert report_cells(report, "stage") == ["12345678", "unknown", "totals"]
+    assert report_cells(report, "codex helpers") == ["100 / 120 / 60 / 20", "0 / 0 / 0 / 0", "100 / 120 / 60 / 20"]
+    assert report_cells(report, "unlinked codex") == ["-", "-", "1 / 100 / 120 / 60 / 20"]
+    assert len(report.splitlines()) < 40
+
+
+def test_report_row_order(tmp_path):
+    report = run_report(tmp_path)
+    rows = [line.split(" | ")[0] for line in report.splitlines()[2:]]
+    assert rows == ["stage", *frantic_metrics.STAGES,
+                    *("helper count " + stage for stage in frantic_metrics.STAGES[1:]),
+                    "nested helpers", "cold resumes (>5 minutes idle), count / cache write",
+                    "wall-clock minutes", "failed or stopped helpers", "respawned parts", "unlinked codex", "Skipped lines: 0"]
+
+
+def test_default_codex_home_uses_fixture_home(tmp_path, monkeypatch, capsys):
+    fixture_home = tmp_path.parent.parent / "home"
+    fixture_home.mkdir()
+    write_codex(tmp_path, "unlinked", [codex_tokens("unlinked")])
+    (tmp_path.parent.parent / "codex").rename(fixture_home / ".codex")
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: fixture_home))
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), str(tmp_path), "--date", DAY.isoformat()])
+    frantic_metrics.main()
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert report_cells(captured.out, "unlinked codex") == ["1 / 50 / 60 / 30 / 10"]
+
+
+def test_codex_tokens_can_link_by_thread_id_alone(tmp_path):
+    write_transcript(tmp_path / "12345678-session.jsonl", [link_entry("run")])
+    record = codex_tokens("run")
+    del record["payload"]["session_id"]
+    write_codex(tmp_path, "run", [record])
+    assert report_cells(run_report(tmp_path), "codex helpers") == ["50 / 60 / 30 / 10"] * 2
+
+
+def test_explicit_codex_subthread_link(tmp_path):
+    write_transcript(tmp_path / "12345678-session.jsonl", [link_entry("child")])
+    write_codex(tmp_path, "run", [], seconds=-86400)
+    record = codex_tokens("run")
+    record["payload"]["thread_id"] = "child"
+    write_codex(tmp_path, "child", [record], parent="run", thread_source="subagent")
+    report = run_report(tmp_path)
+    assert report_cells(report, "codex helpers") == ["50 / 60 / 30 / 10"] * 2
+    assert report_cells(report, "helper count codex helpers") == ["0", "0"]
+
+
+def test_invalid_codex_metadata_and_missing_response_ids_are_ignored(tmp_path):
+    write_transcript(tmp_path / "12345678-session.jsonl", [link_entry("run")])
+    record = codex_tokens("run")
+    record["payload"].pop("response_id")
+    path = write_codex(tmp_path, "run", [record])
+    write_transcript(path.parent / "invalid.jsonl", [codex_entry("session_meta", {"id": []}), {}, []])
+    write_transcript(path.parent / "invalid-child.jsonl", [codex_entry("session_meta", {
+        "id": "invalid-child", "parent_thread_id": "run", "session_id": [], "thread_source": "subagent"})])
+    report = run_report(tmp_path)
+    assert report_cells(report, "codex helpers") == ["0 / 0 / 0 / 0"] * 2
+    assert "Skipped lines: 1" in report
+
+
+def test_each_codex_run_counts_failure_once_after_resume(tmp_path):
+    write_transcript(tmp_path / "12345678-session.jsonl", [link_entry("run")])
+    events = [("task_started", "first", 0), ("turn_aborted", "first", 1),
+              ("task_started", "second", 2), ("turn_aborted", "second", 3),
+              ("task_started", "third", 4), ("task_complete", "third", 5)]
+    write_codex(tmp_path, "run", [codex_entry("event_msg", {"type": kind, "turn_id": turn_id}, seconds)
+                                 for kind, turn_id, seconds in events])
+    assert report_cells(run_report(tmp_path), "failed or stopped helpers") == ["1", "1"]
+
+
+def test_unlinked_tokens_deduplicate_without_affecting_other_rows(tmp_path):
+    record = codex_tokens("run")
+    write_codex(tmp_path, "run", [record, record])
+    write_codex(tmp_path, "child", [record], parent="run", thread_source="subagent")
+    report = run_report(tmp_path)
+    assert report_cells(report, "unlinked codex") == ["1 / 50 / 60 / 30 / 10"]
+    assert report_cells(report, "helper count codex helpers") == ["0"]
+    assert report_cells(report, "codex helpers") == ["0 / 0 / 0 / 0"]
+    assert report_cells(report, "nested helpers") == ["0"]
+
+
+def test_invalid_project_and_unreadable_transcripts(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), str(tmp_path / "missing"), "--codex-home", str(tmp_path / "codex")])
+    with pytest.raises(SystemExit) as error:
+        frantic_metrics.main()
+    assert error.value.code == 1
+    assert capsys.readouterr().err == "Project folder is unavailable.\n"
+    write_transcript(tmp_path / "12345678-session.jsonl", [])
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), str(tmp_path), "--codex-home", str(tmp_path / "codex")])
+    def unreadable(path):
+        raise PermissionError("private path")
+    monkeypatch.setattr(frantic_metrics, "read_entries", unreadable)
+    with pytest.raises(SystemExit) as error:
+        frantic_metrics.main()
+    assert error.value.code == 1
+    captured = capsys.readouterr()
+    assert captured.out == "" and captured.err == "Cannot read project transcripts.\n"

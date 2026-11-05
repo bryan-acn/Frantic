@@ -23,7 +23,8 @@ RULE_DEFINITION = re.compile(rf"- \*\*({RULE_ID})\*\* ")
 SECTION_HEADING = re.compile(r"## (?:[0-9]+\.)?\s*(.*?)\s*$")
 SEPARATOR_CELL = re.compile(r":?-+:?")
 LINE_NUMBER = re.compile(r"[0-9-]+")
-TEST_REF = re.compile(r"(tests/[^:]+\.py)::(?:([A-Za-z_][A-Za-z0-9_]*)::)?([A-Za-z_][A-Za-z0-9_]*)(?:\[.*\])?")
+TEST_REF = re.compile(r"(.+\.py)::(?:([A-Za-z_][A-Za-z0-9_]*)::)?([A-Za-z_][A-Za-z0-9_]*)(?:\[.*\])?")
+PYTHON_TEST_FORM = "not of the form <path>/test_<name>.py::<test_name> or <path>/<name>_test.py::<test_name> (optionally ::<TestClass>::<test_name>)"
 SEPARATOR_CHARS = ",; \t"
 CODE_MAP_HEADER = ["Rule", "Code", "Tests"]
 
@@ -105,7 +106,8 @@ class SpecFile:
         if header != CODE_MAP_HEADER:
             self.report(table[0], "-", "Code map header must be | Rule | Code | Tests |")
             return
-        if len(table) < 2 or not all(SEPARATOR_CELL.fullmatch(cell.strip()) for cell in split_cells(self.lines[table[1]])):
+        separator = split_cells(self.lines[table[1]]) if len(table) > 1 else []
+        if len(separator) != 3 or not all(SEPARATOR_CELL.fullmatch(cell.strip()) for cell in separator):
             self.report(table[0], "-", "Code map header is not followed by a separator row")
             return
         rows = {}
@@ -155,6 +157,8 @@ class SpecFile:
         return problems
 
     def code_ref_problem(self, ref):
+        if re.match(r"^[A-Za-z]:[/\\]", ref):
+            return "no such path (relative to the repo root, with / and exact case)"
         path_text, has_symbol, symbol = ref.partition(":")
         if "*" in path_text or "?" in path_text:
             return "path has a wildcard"
@@ -198,21 +202,26 @@ class SpecFile:
             if not path_text or not separator or not test_name:
                 return (
                     "not of the form <path>::<test name> (non-Python) or "
-                    "tests/<file>.py::<test_name> or tests/<file>.py::<TestClass>::<test_name>"
+                    + PYTHON_TEST_FORM.removeprefix("not of the form ")
                 )
             target = resolve_exact_case(self.root, path_text)
             if target is None or not target.is_file():
                 return "no such test file"
             text = self.read(target)
-            found = has_identifier(text, test_name) if test_name.isidentifier() else test_name in text
+            found = any(quote_char + test_name + quote_char in text for quote_char in ('"', "'", "`"))
+            if test_name.isidentifier():
+                found = found or re.search(rf"(?<!\w){re.escape(test_name)}[ \t]*\(", text) is not None
             return None if found else "no such test name"
         test_ref = TEST_REF.fullmatch(ref)
         if not test_ref:
-            return "not of the form tests/<file>.py::<test_name> or tests/<file>.py::<TestClass>::<test_name>"
+            return PYTHON_TEST_FORM
         path_text, class_name, test_name = test_ref.groups()
         target = resolve_exact_case(self.root, path_text)
         if target is None or not target.is_file():
             return "no such test file"
+        file_name = path_text.rsplit("/", 1)[-1]
+        if not (file_name.startswith("test_") or file_name.endswith("_test.py")):
+            return PYTHON_TEST_FORM
         tree = self.test_tree(target)
         if tree is None:
             return "test file doesn't parse"
@@ -244,7 +253,7 @@ class SpecFile:
 def table_line_runs(lines, start, end):
     runs = []
     for index in range(start, end):
-        if lines[index].strip().startswith("|"):
+        if lines[index].startswith("|"):
             if runs and runs[-1][-1] == index - 1:
                 runs[-1].append(index)
             else:
@@ -305,14 +314,20 @@ def resolve_exact_case(root, path_text):
         must_be_directory = True
     else:
         must_be_directory = False
-    if not path_text or "\\" in path_text:
+    if not path_text or "\\" in path_text or ":" in path_text:
         return None
-    current = Path(root)
-    for segment in path_text.split("/"):
-        if not current.is_dir() or segment not in os.listdir(current):
+    try:
+        resolved_root = Path(root).resolve(strict=True)
+        current = resolved_root
+        for segment in path_text.split("/"):
+            if segment in ("", ".", "..") or not current.is_dir() or segment not in os.listdir(current):
+                return None
+            current = (current / segment).resolve(strict=True)
+            if not current.is_relative_to(resolved_root):
+                return None
+        if must_be_directory and not current.is_dir():
             return None
-        current = current / segment
-    if must_be_directory and not current.is_dir():
+    except (OSError, RuntimeError, ValueError):
         return None
     return current
 
@@ -389,18 +404,30 @@ def check_staged(root):
     export_dir = tempfile.mkdtemp(prefix="check_specs_")
     try:
         subprocess.run(
-            ["git", "checkout-index", "--all", f"--prefix={Path(export_dir).as_posix()}/"], cwd=root, check=True
+            ["git", "checkout-index", "--all", f"--prefix={Path(export_dir).as_posix()}/"],
+            cwd=root, check=True, capture_output=True
         )
+        report_missing_specs(export_dir)
         return check(export_dir)
     finally:
         shutil.rmtree(export_dir, ignore_errors=True)
 
 
+def report_missing_specs(root):
+    if not (Path(root) / "docs" / "specs").is_dir():
+        print("docs/specs not found; nothing to check.", file=sys.stderr)
+
+
 def main(arguments):
     root = Path.cwd()
     if arguments == ["--staged"]:
-        problems = check_staged(root)
+        try:
+            problems = check_staged(root)
+        except (OSError, subprocess.CalledProcessError):
+            print("The git index could not be read.", file=sys.stderr)
+            return 2
     elif not arguments:
+        report_missing_specs(root)
         problems = check(root)
     else:
         print("usage: python check_specs.py [--staged] (run from the project root)", file=sys.stderr)

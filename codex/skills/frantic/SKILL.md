@@ -5,17 +5,18 @@ description: Run a coding task with a spec writer, then parallel helper subagent
 
 # Orchestrate a coding task (Codex)
 
-Goals, in order: the user can steer at any time; the main context stays small and exact; wall-clock speed over token cost; this skill's agents plus Codex's built-in agents and skills only.
+Goals, in order: accuracy, even at higher wall-clock or token cost; the main thread stays unblocked and the user can steer; small, exact context; wall-clock speed over token cost. Use this skill's agents plus Codex's built-ins and skills.
 
 Codex differences that shape this skill (per the Codex subagents docs, 2026-10; verify if behaviour differs):
 - The main turn stays open until every requested subagent result is in. Keep the user able to steer: mid-turn messages are queued as steering (desktop `followUpQueueMode = "steer"`), and you route corrections to the right helper.
 - Helpers are the custom agents `frantic_spec_writer`, `frantic_implementer` and `frantic_reviewer` in `~/.codex/agents/`. Some CLI versions spawn a generic agent and ignore the custom file, so every brief starts with: "First read `~/.codex/agents/frantic_<role>.toml` and follow its `developer_instructions`." That makes the role rules apply either way.
 - Subagents inherit the parent's sandbox and approval settings; an agent file can't make a helper read-only. "Edits no files" is an instruction, not an enforcement.
 - Approval prompts can come from helper threads; the overlay names the thread (`o` opens it). In non-interactive runs the action fails and the error comes back to you.
+- Port differences: native helper thread IDs replace CLI session/shell IDs; inherited models replace CLI model selection; `~/.codex/frantic/` replaces Claude project folders. The native critic procedure lives in `references/limits.md` (no Claude tools or Claude transcript metrics). For an external Codex CLI run, its `timeout` budget is the stop; TaskStop doesn't stop it on Windows. Choose the budget accordingly; native threads use close/interrupt instead.
 
 ## 0. Main-thread rules
 
-- Delegate work needing more than a few tool calls; answer quick questions directly. Trivial edits (a typo, doc line or one-line fix restoring an existing rule) may be done directly with a focused check. Small tasks use section 3's light path. Read helper conclusions, not file dumps; relay a short summary.
+- Delegate work needing more than a few tool calls; answer quick questions directly. Do checks needing one or two commands (grep, scan) yourself; never also delegate them. Trivial edits may be done directly with a focused check. Small tasks use section 3. Read conclusions, not file dumps; relay summaries.
 - At session start, if `~/.codex/frantic/<project slug>/handoff.md` exists (slug: the repo's absolute path with every character that isn't a letter or digit replaced by `-`), read it first, check its state claims cheaply (`git status`, branch), then rename it to `handoff-<date>.md`.
 - If `AGENTS.md` names a pending-decisions file, record pending asks and remove decided ones. Re-read before writing; preserve other projects' lines byte for byte. Dashboard yes/no items use `{ask: yes-no <tag>}` with a fresh random 6-hex tag; changed proposals replace their old line and tag. Follow AGENTS.md's watcher instructions if supplied.
 - If an `AGENTS.md` instruction restricts the working directory to another folder, tell the user about the mismatch before spawning anything.
@@ -23,31 +24,34 @@ Codex differences that shape this skill (per the Codex subagents docs, 2026-10; 
 ## 1. Main thread
 
 - Re-read the latest messages right before spawning editing helpers.
+- After changing this kit mid-session, re-read the changed sections and apply new rules to the current session at once.
+- Pin one repo per run: record its absolute path, name it in every brief and run main-thread git commands as `git -C <repo> ...` (shorthand below). Handoffs and learnings use that repo's project folder, regardless of the session's start folder.
+- If a blanket answer covers items with differing recommendations, confirm its meaning in one line before acting against a recommendation.
 - Between unrelated tasks, suggest a new thread so old context doesn't crowd the new one; write the handoff (section 8) first if anything is still open.
 - No code without a spec: neither the main thread nor any helper writes code for behaviour that no spec rule describes. The only exceptions are changes that don't alter behaviour (refactor, typo, test-only; section 3).
+- For this kit's prose-only changes, the user-approved proposal is the gate; no spec writer. Behaviour changes to its scripts remain spec-first.
 - Before the first helper brief, read this skill's `learnings.md` and the project's `~/.codex/frantic/<project slug>/learnings.md` if present; follow the global file's recording and pruning rules.
 
 ## 2. Ledger file
 
 Before the first spawn, create `frantic-<repo name>-<YYYYMMDD-HHMM>.md` in `%TEMP%\frantic\` (else the OS temp dir). Tell the user its path once. Small tasks keep the recovery lines listed in section 3; otherwise one line per item:
-- Base: the full hash from `git rev-parse HEAD`, plus `git status --short`. Separately record Stash only if `git stash create` prints a hash: it preserves tracked pre-existing changes without changing the tree, index or stash list; status also records untracked files. Never store the literal word `HEAD` as Base.
-- Codex: `native orchestrator`; this port needs no external CLI discovery.
+- Repo: absolute path. Base: full hash from `git rev-parse HEAD`, plus `git status --short`. Record Stash only if `git stash create` prints a hash: it preserves tracked pre-existing changes without changing the tree, index or stash list. List untracked pre-existing files explicitly: stash create omits them. Never store `HEAD` as Base.
 - Ownership map: part, files, owner.
-- Helpers: thread label, part, reasoning effort, time budget, status (running, reported, consumed, failed, closed), last report consumed.
-- Interrogation verdicts (section 6): question, rule ID, keep, change or spec gap.
+- Helpers: thread ID and label, owner, part, tier/effort, time budget, status (running, reported, consumed, failed, closed), last report consumed.
+- Interrogation verdicts (section 6): question, rule ID or approved proposal, keep, change or gap.
 - User decisions and boundaries for this task, verbatim (e.g. "don't push", figures, chosen wording).
 
 Batch ledger writes with the action's shell check, or at phase boundaries: helpers spawned, all parts integrated, review done. Never spend a standalone tool call on the ledger except to record a user decision immediately, verbatim. After compaction or resume, re-read it before acting. Propose durable decisions for AGENTS.md.
 
 ## 3. Spec, then split
 
-Small task: one part, at most two files and two rules, no security rule, invariant or protected path. Keep Base, Stash when present, `git status --short`, `Codex:` and user decisions verbatim, each recorded in the call producing it; also keep the Helpers line for its one part, including the owner and Codex session ID. Read learnings; use a low-effort writer only if a rule changes (the approval gate still applies), one implementer with code-map permission, then run the suite and reference lint and freeze as section 6 says. Give the reviewer acceptance criteria and user decisions in its brief; no interrogation or checkpoint. Request medium effort explicitly; whether it overrides the agent-file setting is unverified. Otherwise follow the full path below.
+Light path: one part, at most two files and two rules, no security rule, invariant or protected path. Keep Repo, Base, Stash, status (including untracked files), verbatim decisions and the Helpers line (owner and thread ID), batched with their actions. Read learnings. Where specs apply, a low-effort writer runs if a rule changes, a bug fix needs a missing rule or the area lacks a spec; backfill only touched behaviour and direct dependencies, with the approval gate. One implementer fills applicable code-map rows; run the suite, reference lint, freeze and medium-effort review as section 6 says. Give the reviewer acceptance criteria and user decisions. Skip interrogation; write the checkpoint. Effort override precedence is unverified.
 
 - If the request is vague (more than one reasonable reading would lead to different rules or code), ask the user to clarify before briefing the spec writer or any helper, or editing yourself. Never put your own assumptions in a brief as target behaviour.
-- Before any implementation helper, spawn one `frantic_spec_writer`: reasoning effort `low` when the change touches one or two rules, otherwise the default. Never let an implementation helper write the spec instead; the writer's independence is what makes the spec a real acceptance test. Its brief: the user's request and decisions verbatim from the ledger, the code paths to read, and whether it is updating, backfilling or (later) filling in the code map. Its agent file holds the spec location (`docs/specs/<area>.md`), the format and its ownership (spec files only, no code).
+- Where specs apply, before implementation spawn one `frantic_spec_writer` per spec file, in parallel for independent files: effort `low` for one or two rules, otherwise default. Implementers never write specs. Brief: repo, verbatim user request and decisions, paths to read, and updating, backfilling or code-map fill-in. Its agent file holds the format and spec-only ownership.
 - The writer reports rule changes and open questions. Approval gate: for behaviour users or security would notice, show the rule diff (each ID with one line) and open questions; wait for a yes before splitting. Add the gate to any pending-decisions file as section 0 says. Skip the gate for fixes restoring an existing rule, refactors, typos and test-only changes. Briefed target behaviour must follow the user's clear request and decisions; the resulting rules still need approval at the gate.
 - Without a spec, backfill only the touched behaviour and direct dependencies; list the rest as not yet specified. Review every backfilled rule against code before proceeding.
-- Skip the writer only when behaviour doesn't change (refactor, typo, test-only); the review then checks that the spec still holds. A bug fix updates the rule the bug broke, or adds it if none covered it.
+- Skip the writer for unchanged behaviour (refactor, typo, test-only) or section 1's kit-prose exception; review still checks applicable rules. A bug fix updates the broken rule or adds the missing one.
 
 Then split:
 
@@ -59,12 +63,22 @@ Then split:
 
 ## 4. Spawn
 
-Spawn one `frantic_implementer` per part in parallel. Model overrides remain untested here; keep the inherited model. Set reasoning effort: `low` for lookups and mechanical edits, default for implementation. The reviewer defaults to `high`; request `medium` for refactor, typo, docs, test-only and small tasks (override precedence is unverified).
+Spawn one `frantic_implementer` per part in parallel. Model overrides remain untested; keep the inherited model. Record the tier:
 
-Briefs cite behaviour by rule ID; to restate a rule, first read and quote it. Quote user decisions verbatim; label other guidance "my suggestion, change it if it gets in the way". Resolve blockers caused by your own suggestions yourself within the user's clear request and decisions; ambiguity in that request goes to the user (section 3). Each brief carries only:
+| Tier | For | Reasoning effort |
+| --- | --- | --- |
+| light | lookups, mechanical edits | `low` |
+| standard | implementation, fix-ups | default |
+| deep | hard debugging, self-review critic | `high` |
+
+Reviewers default to `high`; request `medium` for refactor, typo, docs, test-only and small tasks (override precedence unverified).
+
+When the brief cites spec rules, record each cited spec file's content hash from `git -C <repo> hash-object <spec file>` and each generated test-case file's hash from `git -C <repo> hash-object <test-case file>`. Keep approved spec edits uncommitted until the freeze commit. Regenerate derived artefacts immediately before spawning their consumers and after every spec edit; bind generated cases to the current spec hashes. Send running helpers the new hashes; stopped helpers restart only from the refreshed brief. Implementers verify these hashes before starting and before reporting; missing or changed hashes mean stop and report.
+
+Every brief names the repo and cites applicable rule IDs; grep before quoting rules. For kit prose, quote the approved proposal instead. Quote user decisions verbatim; label other guidance "my suggestion, change it if it gets in the way". Resolve your suggestions' blockers within the user's decisions; ambiguous requests go to the user. Each brief carries only:
 - First line: "First read `~/.codex/agents/frantic_implementer.toml` and follow its `developer_instructions`."
 - Goal, acceptance criteria and relevant user decisions.
-- Spec file and rule IDs.
+- Spec files, content hashes and rule IDs, plus generated test-case files and their content hashes (or approved kit-prose proposal).
 - Files it may edit and who owns the rest.
 - Time budget (e.g. 15 min), the ledger folder and the part name for its progress file.
 - Any commit, push, merge, tag, deploy or external change the user authorised for this part in this session. Say nothing otherwise; the default is none.
@@ -79,9 +93,9 @@ Briefs cite behaviour by rule ID; to restate a rule, first read and quote it. Qu
   1. Check for a pending approval prompt from its thread first. If there is one, tell the user and add it to the pending-decisions file if section 0 names one.
   2. Read its progress file, then ask its thread for a status under 50 words.
   3. Still nothing: close it, check `git status --short` for partial edits in its files, then respawn with a narrower brief that says what to keep.
-- Approval denied or an action failed for lack of approval: don't retry or re-dispatch the same action; tell the user.
+- Tool/sandbox incapability: hand the part to an available capable helper without widening permissions; inherited sandbox limits may leave none, so report that blocker. User or permission-system refusal: never retry or re-dispatch; tell the user. If unclear, treat it as refusal.
 - Edits outside its files (`git status --short` against the map): ask the owner or the user; don't revert by hand.
-- Never rewrite the shared tree while helpers run (`git stash`, `checkout`, `reset`, `restore`): their edits vanish under them. To compare with Base, use `git show <Base>:<path>` or a `git worktree` in the ledger folder.
+- Before any shared-tree rewrite (`stash`, `checkout`, `reset`, `restore`, `filter-branch`, `rebase`), check the ledger's Helpers lines; never rewrite while any run. `stash create` is read-only. Compare via `git show <Base>:<path>` or a scratchpad worktree.
 - Conflicting reports: settle with one grep or test, never by picking the surer-sounding one.
 - Thread limit reached (`agents.max_concurrent_threads_per_session`): don't retry; start the part when another helper finishes.
 
@@ -89,29 +103,30 @@ Briefs cite behaviour by rule ID; to restate a rule, first read and quote it. Qu
 
 Dispatch each step as soon as its inputs are ready; don't queue it behind unrelated pending results. Tell the user what is running, including background shells.
 
-1. After all parts report, check `git status --short` and `git diff --stat <Stash, else Base>` against ownership. Spawn a fix-up implementer only for reported cross-file edits or interface mismatches; otherwise run AGENTS.md's lint, format and encoding checks (summary only). In parallel, the spec writer fills only Code and Tests cells. Needed rule-text changes must be reported and follow section 3's approval gate when users or security would notice. Fast path: at most two rules and one implementer lets that implementer fill exactly its code-map cells, without a writer; rule changes still go to the writer. Wait for both; freeze the tree. Run the repo's spec reference lint, or propose `scripts/check_specs.py` if absent: it checks references, not behaviour. It accepts `<path>::<test name>` in any language: Python uses exact syntax-tree checks; other files must exist and contain the final name (whole identifier, or verbatim substring for non-identifiers; comments count). Code symbols in comments or strings count, and missing `docs/specs/` passes silently. After pre-commit checks, freeze locally on a feature branch, never the default branch. Expand ownership-map directories or globs to the concrete files helpers reported changing, cross-check against `git status --short`, and pass only file paths: `git add -- <owned and spec paths>`, then `git commit -m <message> -- <owned and spec paths>`. Pre-existing staged or unstaged changes elsewhere stay out. For later fix commits, include the map's files, spec files and every file the fix reports adding or changing, using concrete file paths.
-2. In parallel:
-   - Run the full suite yourself; keep only the summary line.
-   - Spawn one `frantic_reviewer` at section 4's effort. Brief: instruction to read its agent file, Base, ledger path (or small-task criteria and decisions), spec files and rule IDs. It reviews `git diff <Base>..HEAD`.
-3. Interrogate once only when the reviewer's questions bear on a finding or spec rule, or a reported design decision contradicts a rule; at most five questions per part. Send them to the owning implementer's thread, or a fresh implementer with its earlier report and rule IDs. Record verdicts: keep (justified by spec), change (finding with regression test), or spec gap (writer; section 3's gate applies). Settle disputed facts with one search or test. Skip on the small-task path.
-4. Send real findings, including interrogation verdicts of change, to the owning helper, each with a regression test and an instruction to grep for and fix every other instance of the same pattern. Push back on findings that contradict a user decision and tell the user. Rerun the suite after fixes.
-5. Re-review at most once, only if fixes changed behaviour beyond the finding's lines. Before fixes, record the reviewed commit's full hash (`git rev-parse HEAD`); commit fixes as step 1 says, including every file the fix reports adding or changing. Supply that hash and earlier findings for `git diff <reviewed commit>..HEAD`. Then report what remains instead of looping.
-
-For any security rule or fix, the plan includes behaviour probes with the standard payloads for its CWE plus a benign-input check before it's called done. Compiling proves syntax only.
+1. After all parts report, check `git status --short` and `git diff --stat <Stash, else Base>` against ownership. Spawn a fix-up implementer only for reported cross-file edits or interface mismatches; otherwise run AGENTS.md's lint, format and encoding checks (summary only).
+2. Where specs apply, in parallel spec writers fill only Code and Tests cells. Rule changes return to section 3's gate. Fast path: at most two rules and one implementer permits that implementer to fill exactly its code-map cells without a writer; wrong rules still go to a writer.
+3. Wait for integration and code maps; freeze. Run spec reference lint, or propose `scripts/check_specs.py` if absent. It checks references only: existing code files/symbols (comments/strings count), `<path>::<test name>` or `manual:` reasons. Python refs use `test_*.py` or `*_test.py` in any folder, checked by syntax tree. Non-Python final names need matching single, double or backtick quotes, or a whole identifier followed by optional spaces/tabs and `(`; comments count only with these forms. Missing `docs/specs/` prints `docs/specs not found; nothing to check.` to stderr, nothing to stdout, and exits 0.
+4. After pre-commit checks, commit locally on a feature branch, never the default branch; no push. Stage only owned and spec files. Expand map directories/globs to reported changed files checked against status; pass concrete paths to `git add -- <paths>` and `git commit -m <message> -- <paths>`. Unrelated staged/unstaged changes stay out.
+5. Record the frozen commit's full hash; create a detached scratchpad worktree of it. In parallel:
+   - Run the full suite yourself there; keep its hash and summary. Use `git -C <frozen worktree>` there; never test the shared tree. Recreate required dependencies without copying unrelated changes.
+   - Spawn one `frantic_reviewer` at section 4's effort: agent-file instruction, repo, Base, frozen hash/worktree, ledger (plus light-path criteria and user decisions), applicable spec files/content hashes/rule IDs or approved proposal, scratchpad. Work in the frozen worktree, whose HEAD is that hash; review `git diff <Base>..<frozen hash>`.
+6. Except on the light path, interrogate once on findings or decisions contradicting rules or the approved proposal; at most five questions per part. Ask the owning thread or a fresh implementer with its earlier report. To judge answers or disputes, read the cited rule or proposal and `git diff <Base>..<frozen hash> -- <file>` for that file only; no whole files/full diffs. Record keep (rule/proposal justifies), change (finding with regression test where applicable), or gap (spec writer and section 3's gate; for kit prose, clarify the proposal with the user).
+7. Send real findings to the owning helper with regression tests and instructions to grep/fix every instance. Push back on conflicts with user decisions and tell the user. A security rule or fix is done only when regression tests send its CWE attack payloads plus benign inputs and pass.
+8. Commit fixes as step 4, including all reported new/changed files; rerun the full suite on that frozen commit as step 5. Re-review at most once, only for behaviour changes beyond finding lines; give the earlier reviewed hash and findings, covering `git diff <reviewed commit>..<new frozen hash>`. Report remaining issues instead of looping.
 
 ## 7. Report
 
-What changed, which files, spec files and rule IDs added or changed, test and check summary lines, review findings and how each was handled, and what still waits on the user. Close leftover native Codex helper threads. The local review commits are the only commits made without asking; push, PR and merge only when asked.
+Report changes, files, spec rules, test/check summaries, findings and dispositions, and pending decisions. Close leftover native Codex helper threads. Local freeze and review commits need no extra ask; push, PR and merge only when asked.
 
 ## 8. Handoff: end of day and checkpoints
 
 Triggers:
-- The user says they're off for the day, signing off or wrapping up: do steps 1 to 4.
-- Helpers are running: checkpoint with steps 2 to 4 once spawned, or at once if helpers are already running when this trigger first applies to the session (e.g. after a mid-run kit update); refresh only when all parts are integrated, review is done or a user decision arrives, in the same call as ledger updates. Small tasks skip checkpoints.
-- After compaction, checkpoint from ledger and summary only if a frantic run has helpers running or unfinished work; otherwise do nothing. Helpers keep running; record their checkpoint status. Codex compaction hooks can inject context but don't document waking idle threads, so the earlier checkpoint covers abrupt session loss.
+- The user says they're off for the day, signing off or wrapping up: do steps 1 to 5.
+- Helpers are running: the primary safety net, including light tasks. Write steps 2, 3 and 5 once spawned; refresh at section 2's phase boundaries and user decisions, with ledger updates.
+- After compaction, checkpoint from ledger and summary only during an unfinished run, using steps 2, 3 and 5; helpers keep running, recorded as such. Codex hooks don't document waking idle threads; Claude's managed `allowManagedHooksOnly` skips user hooks. Rely on the helpers-running checkpoint, not hook delivery.
 
 1. Ask running helpers for a status under 50 words. Let any that are nearly done finish; close the remaining native Codex helper threads after checking `git status --short` for partial edits in their files. Run the project's end-of-day steps from `AGENTS.md` only if the user asked.
-2. Write `~/.codex/frantic/<project slug>/handoff.md` (slug as in section 0), replacing any older one. Keep it under ~60 lines, no secrets. Link the ledger for ownership, helper IDs and decisions instead of repeating it; at end of day first copy it to `handoff-files/` beside the handoff:
+2. Write `~/.codex/frantic/<project slug>/handoff.md` (pinned repo slug as in section 0), replacing any older one; under ~60 lines, no secrets. At every checkpoint and sign-off, first copy the ledger to `handoff-files/` beside it; link that durable copy for ownership, helper IDs and decisions:
    - Date, repo, branch, `git status --short` summary, unpushed commits, what is deployed or running.
    - Done this session, one line each with commit hashes.
    - In progress: part, partial edits, progress and what a new helper needs that the ledger lacks.
@@ -120,6 +135,7 @@ Triggers:
    - Gotchas learned.
    - Anything worth keeping from the ledger folder: copy it to `handoff-files/` next to the handoff and list the paths.
 3. If section 0 names a pending-decisions file, make sure everything waiting on the user is in it, and the handoff links to it instead of repeating it; otherwise list those items in the handoff.
-4. Tell the user the handoff path and that they can start a new thread.
+4. End of day only, with at least two distinct incidents today (new learning, failed/redone helper, review needing fixes, user correction): run the self-improvement review in `references/limits.md`, including its live repo opt-out check.
+5. Tell the user the handoff path and that they can start a new thread; if a critic is running, record its thread and report path so the next session can finish.
 
 Worktrees, scale-out and limits: `references/limits.md`. Read it only when one comes up.

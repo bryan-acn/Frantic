@@ -117,6 +117,7 @@ Tests: text after the table is ignored | even with pipes.
 
 
 def build_repo(root, specs=None):
+    root.mkdir(parents=True, exist_ok=True)
     (root / "app").mkdir()
     (root / "app" / "core.py").write_text(CORE_PY, encoding="utf-8")
     (root / "infra").mkdir()
@@ -424,7 +425,7 @@ def test_valid_tests_cells(tmp_path, tests):
         ("app/card.test.ts", "renders the card", 'test("renders the card", () => {});'),
         ("app/card_test.go", "TestCard", "func TestCard(t *testing.T) {}"),
         ("app/card.test.ts", "Card::renders the card", 'test("renders the card", () => {});'),
-        ("app/card.test.ts", "test_card", "// test_card"),
+        ("app/card.test.ts", "test_card", "// test_card("),
     ],
 )
 def test_valid_non_python_test_refs(tmp_path, path_text, test_name, text):
@@ -458,7 +459,7 @@ def test_invalid_non_python_test_refs(tmp_path, reference, problem):
 def test_malformed_non_python_test_ref_names_accepted_forms(tmp_path, reference):
     assert row_problems(tmp_path, tests=f"`{reference}`") == [
         f"demo.md: DEMO-1: `{reference}`: not of the form <path>::<test name> (non-Python) or "
-        "tests/<file>.py::<test_name> or tests/<file>.py::<TestClass>::<test_name>"
+        "<path>/test_<name>.py::<test_name> or <path>/<name>_test.py::<test_name> (optionally ::<TestClass>::<test_name>)"
     ]
 
 
@@ -470,9 +471,9 @@ def test_manual_without_reason(tmp_path, tests):
 @pytest.mark.parametrize(
     "tests, problem",
     [
-        ("`tests/test_core.py`", "`tests/test_core.py`: not of the form tests/<file>.py::<test_name> or tests/<file>.py::<TestClass>::<test_name>"),
-        ("`app/core.py::helper`", "`app/core.py::helper`: not of the form tests/<file>.py::<test_name> or tests/<file>.py::<TestClass>::<test_name>"),
-        ("`tests/test_core.py::A::B::test_c`", "`tests/test_core.py::A::B::test_c`: not of the form tests/<file>.py::<test_name> or tests/<file>.py::<TestClass>::<test_name>"),
+        ("`tests/test_core.py`", "`tests/test_core.py`: not of the form <path>/test_<name>.py::<test_name> or <path>/<name>_test.py::<test_name> (optionally ::<TestClass>::<test_name>)"),
+        ("`app/core.py::helper`", "`app/core.py::helper`: not of the form <path>/test_<name>.py::<test_name> or <path>/<name>_test.py::<test_name> (optionally ::<TestClass>::<test_name>)"),
+        ("`tests/test_core.py::A::B::test_c`", "`tests/test_core.py::A::B::test_c`: not of the form <path>/test_<name>.py::<test_name> or <path>/<name>_test.py::<test_name> (optionally ::<TestClass>::<test_name>)"),
         ("`tests/test_core.py::helper_for_tests`", "`tests/test_core.py::helper_for_tests`: no such test function"),
         ("`tests/test_core.py::test_nested`", "`tests/test_core.py::test_nested`: no such test function"),
         ("`tests/test_core.py::test_in_string`", "`tests/test_core.py::test_in_string`: no such test function"),
@@ -500,7 +501,7 @@ def test_upper_case_py_suffix_gets_the_python_form_check(tmp_path):
     (root / "tests" / "test_upper.PY").write_text("# test_x\n", encoding="utf-8")
     assert check_specs.check(root) == [
         "demo.md: DEMO-1: `tests/test_upper.PY::test_x`: not of the form "
-        "tests/<file>.py::<test_name> or tests/<file>.py::<TestClass>::<test_name>"
+        "<path>/test_<name>.py::<test_name> or <path>/<name>_test.py::<test_name> (optionally ::<TestClass>::<test_name>)"
     ]
 
 
@@ -578,4 +579,215 @@ def test_problems_come_in_file_name_order_then_file_order(tmp_path):
         "b.md: DEMO-2: `app/nope.py`: no such path (relative to the repo root, with / and exact case)",
         "b.md: DEMO-3: row for a rule not defined in this file",
     ]
+
+
+@pytest.mark.parametrize("path_text", ["tools/test_core.py", "app/core_test.py", "test_core.py"])
+def test_python_tests_in_any_folder(tmp_path, path_text):
+    root = build_repo(tmp_path, {"demo.md": spec(rows=[f"| DEMO-1 | `app` | `{path_text}::test_helper` |"] )})
+    target = root / path_text
+    target.parent.mkdir(exist_ok=True)
+    target.write_bytes(TEST_CORE_PY.encode())
+    assert check_specs.check(root) == []
+
+
+@pytest.mark.parametrize("text, passes", [
+    ("// test_card", False), ("def test_card", False), ("sub test_card {", False),
+    ("test_card = value", False), ("- test_card", False),
+    ('test("test_card", () => {})', True), ("it 'test_card'", True),
+    ('run "test_card" {', True), ("fun `test_card`() {}", True),
+    ("func test_card (", True), ("fn test_card\t(", True),
+    ("void test_card(", True), ('// "test_card"', True),
+    ('"test_card\'', False), ("test_card\n(", False), ("other_test_card(", False),
+])
+def test_non_python_name_requires_quotes_or_call(tmp_path, text, passes):
+    root = build_repo(tmp_path, {"demo.md": spec(rows=["| DEMO-1 | `app` | `app/card.ts::test_card` |"] )})
+    (root / "app/card.ts").write_bytes(text.encode())
+    problems = check_specs.check(root)
+    assert problems == ([] if passes else ["demo.md: DEMO-1: `app/card.ts::test_card`: no such test name"])
+
+
+@pytest.mark.parametrize("path_text", [
+    "../outside.py", "app/../../outside.py", "/etc/passwd", "C:/Windows/win.ini",
+    "app\\core.py", "./app/core.py", "app//core.py", "../tests/test_x.py",
+])
+@pytest.mark.parametrize("is_test", [False, True])
+def test_path_traversal_payloads(tmp_path, path_text, is_test):
+    # Use default test-file names for Python payloads so path validation is reached.
+    if is_test and path_text.endswith(".py"):
+        path_text = path_text.rsplit("/", 1)[0] + "/test_x.py" if "/" in path_text else "app\\test_x.py"
+    reference = path_text + ("::test_x" if is_test else "")
+    rows = [f"| DEMO-1 | `app` | `{reference}` |"] if is_test else [f"| DEMO-1 | `{reference}` | manual: checked |"]
+    root = build_repo(tmp_path / "root", {"demo.md": spec(rows=rows)})
+    (tmp_path / "outside.py").write_bytes(b"def test_x(): pass\n")
+    (tmp_path / "test_x.py").write_bytes(b"def test_x(): pass\n")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_x.py").write_bytes(b"def test_x(): pass\n")
+    (root / "C").write_bytes(b"Windows win ini")
+    problems = check_specs.check(root)
+    assert len(problems) == 1
+    assert ("no such test file" if is_test else "no such path") in problems[0]
+
+
+def make_link_or_skip(link, target, directory=False):
+    try:
+        link.symlink_to(target, target_is_directory=directory)
+    except OSError as error:
+        pytest.skip(f"OS does not allow symbolic links: {error}")
+
+
+@pytest.mark.parametrize("kind", ["absolute", "relative", "directory", "chain", "missing"])
+@pytest.mark.parametrize("is_test", [False, True])
+def test_link_escape_payloads(tmp_path, monkeypatch, kind, is_test):
+    root = build_repo(tmp_path / "root")
+    outside = tmp_path / "outside.py"
+    outside.write_bytes(b"def test_x(): pass\n")
+    link = root / "test_link.py"
+    if kind == "directory":
+        make_link_or_skip(root / "linked", tmp_path, directory=True)
+        reference = "linked/outside.py"
+        if is_test:
+            (tmp_path / "test_x.py").write_bytes(outside.read_bytes())
+            reference = "linked/test_x.py"
+    else:
+        target = {"absolute": outside, "relative": "../outside.py", "missing": tmp_path / "missing.py"}.get(kind)
+        if kind == "chain":
+            make_link_or_skip(root / "intermediate.py", outside)
+            target = "intermediate.py"
+        make_link_or_skip(link, target)
+        reference = "test_link.py"
+    rows = [f"| DEMO-1 | `app` | `{reference}::test_x` |"] if is_test else [f"| DEMO-1 | `{reference}:test_x` | manual: checked |"]
+    (root / "docs/specs/demo.md").write_bytes(spec(rows=rows).encode())
+    original_read = check_specs.SpecFile.read
+    def guarded_read(self, path):
+        assert path.resolve().is_relative_to(root.resolve()), "outside content read"
+        return original_read(self, path)
+    monkeypatch.setattr(check_specs.SpecFile, "read", guarded_read)
+    problems = check_specs.check(root)
+    assert len(problems) == 1
+    assert ("no such test file" if is_test else "no such path") in problems[0]
+
+
+@pytest.mark.parametrize("is_test", [False, True])
+def test_internal_link_and_linked_project_root(tmp_path, is_test):
+    root = build_repo(tmp_path / "root")
+    (root / "app/core.py").write_bytes(b"def test_helper(): pass\n")
+    make_link_or_skip(root / "test_link.py", "app/core.py")
+    rows = ["| DEMO-1 | `app` | `test_link.py::test_helper` |"] if is_test else ["| DEMO-1 | `test_link.py:test_helper` | manual: checked |"]
+    (root / "docs/specs/demo.md").write_bytes(spec(rows=rows).encode())
+    make_link_or_skip(tmp_path / "root_link", root, directory=True)
+    assert check_specs.check(root) == []
+    assert check_specs.check(tmp_path / "root_link") == []
+
+
+def run_checker(root, arguments=(), environment=None):
+    return subprocess.run([sys.executable, str(SCRIPT), *arguments], cwd=root,
+                          env=environment, capture_output=True, text=True, timeout=20)
+
+
+@pytest.mark.parametrize("arguments", [["--help"], ["unknown"], ["--staged", "--staged"]])
+def test_usage_errors(tmp_path, arguments):
+    result = run_checker(tmp_path, arguments)
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert result.stderr.startswith("usage:") and len(result.stderr.splitlines()) == 1
+
+
+@pytest.mark.parametrize("folder_state", ["missing", "empty", "readme"])
+@pytest.mark.parametrize("staged", [False, True])
+def test_missing_or_empty_specs_folder(tmp_path, folder_state, staged):
+    root = tmp_path / "repo"
+    root.mkdir()
+    folder = root / "docs/specs"
+    if folder_state != "missing":
+        folder.mkdir(parents=True)
+        # Keep the empty folder in the index with a non-spec file.
+        (folder / ("README.md" if folder_state == "readme" else ".keep")).write_bytes(b"ignored")
+    if staged:
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True, timeout=20)
+        if folder.exists():
+            subprocess.run(["git", "add", "docs"], cwd=root, check=True, timeout=20)
+    result = run_checker(root, ["--staged"] if staged else [])
+    assert (result.returncode, result.stdout) == (0, "")
+    assert result.stderr == ("docs/specs not found; nothing to check.\n" if folder_state == "missing" else "")
+
+
+@pytest.mark.parametrize("missing_git", [False, True])
+def test_staged_export_failure_is_clean_and_removes_temp(tmp_path, missing_git):
+    root = tmp_path / "repo"
+    root.mkdir()
+    temporary = tmp_path / "exports"
+    temporary.mkdir()
+    environment = {**os.environ, "TMP": str(temporary), "TEMP": str(temporary), "TMPDIR": str(temporary)}
+    if missing_git:
+        environment["PATH"] = str(tmp_path / "no-git")
+    result = run_checker(root, ["--staged"], environment)
+    assert (result.returncode, result.stdout, result.stderr) == (2, "", "The git index could not be read.\n")
+    assert list(temporary.iterdir()) == []
+
+
+def test_staged_passing_spec(tmp_path):
+    root = build_repo(tmp_path / "repo")
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True, timeout=20)
+    subprocess.run(["git", "add", "."], cwd=root, check=True, timeout=20)
+    result = run_checker(root, ["--staged"])
+    assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
+
+
+@pytest.mark.parametrize("is_test", [False, True])
+def test_staged_committed_link_escape(tmp_path, is_test):
+    root = build_repo(tmp_path / "repo")
+    outside = tmp_path / "outside.py"
+    outside.write_bytes(b"def test_x(): pass\n")
+    make_link_or_skip(root / "test_link.py", outside)
+    rows = ["| DEMO-1 | `app` | `test_link.py::test_x` |"] if is_test else ["| DEMO-1 | `test_link.py:test_x` | manual: checked |"]
+    (root / "docs/specs/demo.md").write_bytes(spec(rows=rows).encode())
+    for arguments in (["init", "-q"], ["config", "core.symlinks", "true"], ["add", "."],
+                      ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "fixture"]):
+        subprocess.run(["git", *arguments], cwd=root, check=True, timeout=20, capture_output=True)
+    result = run_checker(root, ["--staged"])
+    assert result.returncode == 1 and result.stderr == ""
+    assert ("no such test file" if is_test else "no such path") in result.stdout
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows directory junctions")
+@pytest.mark.parametrize("is_test", [False, True])
+@pytest.mark.parametrize("outside", [False, True])
+def test_windows_junction_containment(tmp_path, is_test, outside):
+    root = build_repo(tmp_path / "root")
+    target = tmp_path / "outside" if outside else root / "inside"
+    target.mkdir()
+    (target / "test_core.py").write_bytes(b"def test_helper(): pass\n")
+    environment = {**os.environ, "SPEC_TEST_LINK": str(root / "linked"), "SPEC_TEST_TARGET": str(target)}
+    result = subprocess.run(["powershell", "-NoProfile", "-Command",
+        "New-Item -ItemType Junction -Path $env:SPEC_TEST_LINK -Target $env:SPEC_TEST_TARGET | Out-Null"],
+        env=environment, cwd=root, capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stderr
+    rows = ["| DEMO-1 | `app` | `linked/test_core.py::test_helper` |"] if is_test else ["| DEMO-1 | `linked/test_core.py:test_helper` | manual: checked |"]
+    (root / "docs/specs/demo.md").write_bytes(spec(rows=rows).encode())
+    problems = check_specs.check(root)
+    if outside:
+        assert len(problems) == 1
+        assert ("no such test file" if is_test else "no such path") in problems[0]
+    else:
+        assert problems == []
+
+
+def test_stdout_unencodable_characters_are_escaped(tmp_path):
+    root = build_repo(tmp_path, {"demo.md": spec(rows=["| DEMO-1 | `app/missing-é.py` | manual: checked |"] )})
+    result = run_checker(root, environment={**os.environ, "PYTHONIOENCODING": "ascii"})
+    assert result.returncode == 1 and result.stderr == ""
+    assert "missing-\\xe9.py" in result.stdout
+
+
+def test_last_repeated_test_class_is_used(tmp_path):
+    root = build_repo(tmp_path, {"demo.md": spec(rows=["| DEMO-1 | `app` | `tests/test_core.py::TestRepeat::test_second` |"] )})
+    (root / "tests/test_core.py").write_bytes(b"class TestRepeat:\n    def test_first(self): pass\nclass TestRepeat:\n    def test_second(self): pass\n")
+    assert check_specs.check(root) == []
+    (root / "docs/specs/demo.md").write_bytes(spec(rows=["| DEMO-1 | `app` | `tests/test_core.py::TestRepeat::test_first` |"] ).encode())
+    assert "no such test function" in check_specs.check(root)[0]
+
+
+def test_separator_requires_three_cells(tmp_path):
+    text = spec().replace("|---|---|---|", "|---|---|")
+    assert problems_for(tmp_path, text) == ["demo.md: -: Code map header is not followed by a separator row"]
 
