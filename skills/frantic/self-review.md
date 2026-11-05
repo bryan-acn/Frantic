@@ -2,7 +2,7 @@
 
 End of day only, after at least two distinct incidents that day (SKILL.md section 8, step 4). Count incidents, not duplicate mentions of one event. A Codex critic proposes changes from evidence; Claude questions it once and keeps or rejects each proposal. The user decides kept proposals; rejected ones are FYI. If the session ends first, the next finishes. Commands follow `reference.md`, Codex helpers (Bash, recorded path, background shell, `-o` report, only the `thread_id` grep from JSONL).
 
-Codex: the ledger's path; if it says none or has no Codex line, run the section 1 check now, ignoring a repo's opt-out (the critic gets none of that repo's material). No Codex: skip.
+Codex: use the ledger's usable path; if none or missing, skip (SKILL.md section 8, step 4).
 
 Digest. Before sending any repo material to Codex, resolve every repo named by today's ledgers/handoffs and read its own CLAUDE.md and AGENTS.md for a Codex opt-out, as well as checking ledger opt-outs. An opted-out, missing or unreadable repo means skip this review: the whole-folder digest cannot safely separate its material. Missing individual instruction files are fine when the repo exists and is readable. Never infer permission from a ledger alone.
 
@@ -47,7 +47,7 @@ env -C "<skill dir>" timeout 20m "<codex>" exec resume <session id> --skip-git-r
 
 `exec resume` lists `--skip-git-repo-check` in its help (0.164.0-alpha.11.1). Judge each proposal against the digest and the kit: keep or reject, with a one-line reason.
 
-User review. Only kept proposals get yes/no buttons in the pending-decisions file, following the task-list skill:
+User review. Only kept proposals get yes/no questions in the pending-decisions file; include the example's `{ask: ...}` markup only when the main-thread rules name a dashboard, as the task-list skill says:
 `- [frantic] <proposal>. Codex: <why>. Claude: keep: <reason>. {ask: yes-no <tag>}`
 List rejected proposals as FYI with reasons and no question/button, for example `- [frantic] FYI: <proposal>. Claude: reject: <reason>.` A blanket answer over differing recommendations needs one-line confirmation before acting against a recommendation (SKILL.md section 1). Remove the handoff's next-steps line. A yes follows SKILL.md sections 3 to 6 in the kit repo: approved prose proposals need no spec writer; script behaviour remains spec-first. The user reinstalls (README, Install step 1).
 

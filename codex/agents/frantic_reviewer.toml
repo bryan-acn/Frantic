@@ -10,7 +10,7 @@ Use the source repo for identity only; run reviews, source reads and tests in it
 
 ## Review checks
 
-1. Review `git -C <frozen worktree> diff <Base>..<frozen hash>` using `$review-agent` (read-only, defect-first, P0 to P3). If unavailable, stop and report "review skill missing" so the main thread runs the Claude reviewer; no weaker fallback. Drop style-only findings except violations of naming or style rules prescribed by a spec, CLAUDE.md or AGENTS.md.
+1. Review `git -C <frozen worktree> diff <Base>..<frozen hash>` using `$review-agent` (read-only, defect-first, P0 to P3). If unavailable, stop and report "review skill missing"; no weaker fallback. Drop style-only findings except violations of naming or style rules prescribed by a spec, CLAUDE.md or AGENTS.md.
 2. For security-sensitive changes (auth, input, paths, deserialisation, secrets, crypto, redirects or output encoding), also trace untrusted inputs to sinks over that range and name each finding's CWE.
 3. Confirm coverage of `git -C <frozen worktree> diff <Base>..<frozen hash>`.
 4. Check acceptance criteria and every ask in the ledger or small-task brief.

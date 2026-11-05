@@ -1,6 +1,7 @@
 """Guard approved prose fixes and re-review decisions in both kits."""
 
 from pathlib import Path
+import re
 
 import pytest
 
@@ -43,20 +44,21 @@ def test_exec_denial_is_capability_limit_not_claude_refusal(relative_path):
     assert "if unclear, treat it as refusal" not in prose.lower()
 
 
-@pytest.mark.parametrize("relative_path", (*DENIAL_GUIDES, *IMPLEMENTERS))
+@pytest.mark.parametrize("relative_path", (*DENIAL_GUIDES, IMPLEMENTERS[1]))
 def test_exec_denial_checks_assignment_before_capability(relative_path):
     prose = read_prose(relative_path)
     assert "write outside assigned files or a denied command the part does not need is a scope violation" in prose
-    assert "report to the main thread; no hand-off, no retry" in prose
-    assert "Denial for an assigned file the sandbox cannot reach" in prose
+    expected_recipient = "report to the main thread" if relative_path == IMPLEMENTERS[1] else "tell the user"
+    assert f"{expected_recipient}; no hand-off, no retry, never escalate" in prose
+    assert "Inside `codex exec`, denial for an assigned file the sandbox cannot reach" in prose
     assert "or a command the part needs is a capability limit:" in prose
     assert "is a capability limit:" in prose
     assert "hand the part to a Claude implementer" in prose
     assert "never rerun Codex with wider permissions" in prose
     if relative_path in IMPLEMENTERS:
         assert "report it for the main thread to hand the part" in prose
-    assert "A denial inside `codex exec`" not in prose
-    assert "A denial inside external `codex exec`" not in prose
+    assert "Inside `codex exec`, a denied write" in prose
+    assert "Apply the same scope check to native sandbox denials" not in prose
 
 
 @pytest.mark.parametrize("relative_path", SKILLS)
@@ -75,7 +77,8 @@ def test_handoff_uses_start_folder_with_repo_copy(relative_path):
 def test_checkpoint_archives_old_twin_before_repo_change(relative_path):
     prose = read_prose(relative_path)
     assert "If the pinned repo changed since the previous checkpoint" in prose
-    assert "rename the old recorded twin, if present, to `handoff-<date>.md` before writing the new handoff" in prose
+    assert "rename the old recorded twin, if present, to `handoff-<date>.md`" in prose
+    assert "before writing the new handoff" in prose
 
 
 @pytest.mark.parametrize("relative_path", IMPLEMENTERS)
@@ -84,6 +87,9 @@ def test_helper_refusals_report_to_main_thread_in_host_terms(relative_path):
     assert "never retry or re-dispatch; report to the main thread" in prose
     assert "tell the user" not in prose
     if relative_path == IMPLEMENTERS[0]:
+        assert "capability limit" not in prose
+        assert "scope violation" not in prose
+        assert "codex exec" not in prose
         assert "Claude Code permission prompt refused by the user or auto mode" in prose
         assert "Native approval refusals" not in prose
     else:
@@ -106,7 +112,7 @@ def test_handoff_twins_record_reciprocal_paths_and_archive_together(relative_pat
     prose = read_prose(relative_path)
     assert "Twin: <other handoff's full path>" in prose
     assert "on its own line" in prose
-    assert "each copy" in prose
+    assert "both copies" in prose
     assert "rename both the handoff and its recorded twin" in prose
     assert "to `handoff-<date>.md`" in prose
 
@@ -183,3 +189,91 @@ def test_critic_timeouts_include_reporting_margin():
     assert "timeout 20m" in prose
     assert "timeout 30m" not in prose
     assert "timeout 15m" not in prose
+
+
+@pytest.mark.parametrize("relative_path", SKILLS)
+def test_checkpoints_exclude_clear_invitation(relative_path):
+    prose = read_prose(relative_path)
+    handoff = prose.split("## 8. Handoff:", 1)[1]
+    triggers = handoff.split("1. ", 1)[0]
+    assert "steps 2 and 3" in triggers
+    assert "steps 2, 3 and 5" not in handoff
+    invitation = next(line for line in handoff.splitlines() if line.startswith("5. "))
+    assert "at end of day, after step 1" in invitation.lower()
+    assert "3. Tell the user the handoff path." in handoff
+
+
+def test_compaction_hook_does_not_invite_clear():
+    assert "/clear" not in read_prose("hooks/compaction-handoff.md")
+
+
+@pytest.mark.parametrize("relative_path", (*SKILLS, *STARTUP_RULES, "README.md"))
+def test_each_handoff_archive_avoids_collisions(relative_path):
+    archive_lines = [
+        line for line in read_prose(relative_path).splitlines()
+        if "`handoff-<date>.md`" in line
+    ]
+    assert archive_lines
+    for line in archive_lines:
+        assert line.count("`handoff-<date>.md`") == line.count(
+            "(add `-2`, `-3`, etc. before `.md` if taken)"
+        )
+
+
+@pytest.mark.parametrize("relative_path", SKILLS)
+def test_backfilled_rules_review_frozen_commit(relative_path):
+    prose = read_prose(relative_path)
+    assert "Section 6's frozen-commit review checks every backfilled rule" in prose
+    assert "against code before proceeding" not in prose
+    assert "before the normal spec-first flow applies" not in prose
+
+
+@pytest.mark.parametrize("relative_path", SKILLS)
+def test_repeated_fixes_respect_ownership(relative_path):
+    prose = read_prose(relative_path)
+    assert "grep/fix instances in assigned files and report others for forwarding to their owners" in prose
+    assert "grep/fix every instance" not in prose
+
+
+@pytest.mark.parametrize("relative_path", SKILLS)
+def test_handoff_defers_to_ledger(relative_path):
+    assert "the ledger wins where they differ" in read_prose(relative_path)
+
+
+@pytest.mark.parametrize("relative_path", ("README.md", "docs/specs/README.md"))
+def test_checker_readmes_link_rules_without_fixed_ranges(relative_path):
+    prose = read_prose(relative_path)
+    assert not re.search(r"SPEC-1 (?:through|to) SPEC-\d+", prose)
+    assert "spec-checker.md" in prose
+
+
+def test_self_review_requires_usable_codex_and_conditional_dashboard():
+    prose = read_prose("skills/frantic/self-review.md")
+    assert "if none or missing, skip" in prose
+    assert "ignoring a repo's opt-out" not in prose
+    assert "the critic gets none of that repo's material" not in prose
+    assert "only when the main-thread rules name a dashboard" in prose
+
+
+@pytest.mark.parametrize("relative_path", (SKILLS[1], "codex/skills/frantic/references/limits.md"))
+def test_native_read_only_is_not_enforced_by_agent_file(relative_path):
+    prose = read_prose(relative_path)
+    assert "read-only is enforced only for a run using `-s read-only`; otherwise it is a brief instruction" in prose.lower()
+    assert "Spawn a read-only critic" not in prose
+
+
+def test_missing_codex_review_reports_unreviewed():
+    for relative_path in (SKILLS[1], "README.md"):
+        prose = read_prose(relative_path)
+        assert "review skill missing" in prose
+        assert "why review did not run" in prose
+        assert "run unreviewed" in prose
+    assert "main thread runs the Claude reviewer" not in read_prose("codex/agents/frantic_reviewer.toml")
+
+
+def test_reviewer_effort_precedence_is_explicitly_assumed():
+    assert "the Agent call's effort replaces the definition's; assumed, not verified in docs" in read_prose(SKILLS[0])
+
+
+def test_codex_skill_stays_within_word_budget():
+    assert len(read_prose(SKILLS[1]).split()) <= 3330

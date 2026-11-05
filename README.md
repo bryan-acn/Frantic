@@ -56,7 +56,7 @@ Every CLI helper passes its model explicitly. The recorded Codex names are dated
 
 ### Safety and reports
 
-Editing CLI helpers use `workspace-write`; scouts use `read-only`. Do not widen permissions with `--approve-for-me`, `--dangerously-*`, `danger-full-access` or `--add-dir`. A denied `codex exec` write outside assigned files or a denied command the part does not need is a scope violation: report to the main thread; no hand-off, no retry. Denial for an assigned file the sandbox cannot reach or a command the part needs is a capability limit: hand the part to a Claude implementer; never rerun Codex with wider permissions. This includes "command execution approval is not supported in exec mode" for a needed command. A Claude Code permission prompt refused by the user or auto mode is a refusal: never retry or re-dispatch; tell the user.
+Editing CLI helpers use `workspace-write`; scouts use `read-only`. Do not widen permissions with `--approve-for-me`, `--dangerously-*`, `danger-full-access` or `--add-dir`. Inside `codex exec`, a denied write outside assigned files or a denied command the part does not need is a scope violation: tell the user; no hand-off, no retry, never escalate. Inside `codex exec`, denial for an assigned file the sandbox cannot reach or a command the part needs is a capability limit: hand the part to a Claude implementer; never rerun Codex with wider permissions. This includes "command execution approval is not supported in exec mode" for a needed command. A Claude Code permission prompt refused by the user or auto mode is a refusal: never retry or re-dispatch; tell the user.
 
 Read the `-o` report, the JSONL `thread_id` match, and, on nonzero exit, the last roughly 20 stderr lines. Exit 0 can still accompany a denied write.
 
@@ -205,7 +205,7 @@ Copy-Item -Recurse frantic\codex\skills\frantic "$HOME\.codex\skills\"
 Copy-Item frantic\codex\agents\*.toml "$HOME\.codex\agents\"
 ```
 
-The Codex reviewer requires the `$review-agent` skill. It is not bundled in this repo: install or enable it in your Codex environment and verify it is available before a run. If absent, the reviewer stops with `review skill missing` so the main thread can run the Claude reviewer; it does not substitute a weaker review. See [the reviewer definition](codex/agents/frantic_reviewer.toml).
+The Codex reviewer requires the `$review-agent` skill. It is not bundled in this repo: install or enable it in your Codex environment and verify it is available before a run. If absent, the reviewer stops with `review skill missing`; the main thread tells the user why review did not run and reports the run unreviewed. See [the reviewer definition](codex/agents/frantic_reviewer.toml).
 
 Confirm Frantic and all three custom agents are available in your Codex session. Some versions ignore custom agent files at spawn, so the port also tells each helper to read its role file. Setup details and limits are in [the port reference](codex/skills/frantic/references/limits.md).
 
@@ -219,7 +219,7 @@ Share the clone URL; colleagues follow Install. Private clones use their existin
 
 The skill covers spec approval, ownership, helpers, freeze, review and handoff; follow [sections 1-8](skills/frantic/SKILL.md#1-main-thread) for the lifecycle. The [light path](skills/frantic/SKILL.md#3-spec-then-split) retains checks, frozen review and checkpoints. Worktrees, CLI commands and platform limits live in [reference.md](skills/frantic/reference.md).
 
-Handoffs and learnings use the session's start-folder project folder. If the pinned repo changed since the previous checkpoint, rename the old recorded twin, if present, to `handoff-<date>.md` before writing the new handoff. When the pinned repo differs, also copy the handoff into the repo's project folder. In each copy, record `Twin: <other handoff's full path>` on its own line. At session start, read the local handoff and check state with `git -C <pinned repo> status --short` and `git -C <pinned repo> branch --show-current`, using the repo path the handoff names, or the start folder if none. Then rename both the handoff and its recorded twin, if present, to `handoff-<date>.md` so neither remains live. The Codex port follows the same procedure under `~/.codex/frantic/`.
+Handoffs and learnings use the session's start-folder project folder. If the pinned repo changed since the previous checkpoint, rename the old recorded twin, if present, to `handoff-<date>.md` (add `-2`, `-3`, etc. before `.md` if taken) before writing the new handoff. When the pinned repo differs, also copy the handoff into the repo's project folder. In both copies, record `Twin: <other handoff's full path>` on its own line. At session start, read the local handoff and check state with `git -C <pinned repo> status --short` and `git -C <pinned repo> branch --show-current`, using the repo path the handoff names, or the start folder if none. Then rename both the handoff and its recorded twin, if present, to `handoff-<date>.md` (add `-2`, `-3`, etc. before `.md` if taken) so neither remains live. The Codex port follows the same procedure under `~/.codex/frantic/`.
 
 ### The self-improvement review
 
@@ -275,7 +275,7 @@ python scripts/check_specs.py --staged
 7. **Output.** Problems print to stdout and exit 1; a clean check exits 0. Missing `docs/specs/` prints `docs/specs not found; nothing to check.` to stderr and exits 0 (SPEC-11). An existing empty specs folder is silent. Index-export failure prints one stderr line, no traceback/git output, and exits 2 (SPEC-13); invalid arguments also exit 2.
 8. **Wiring.** Install the pre-commit hook and tracked drift test below. The copied checker tests cover reference and staged-index behaviour.
 
-See [SPEC-1 through SPEC-14](docs/specs/spec-checker.md) for exact rules and compatibility examples, including non-Python definitions that now need parentheses or quoted names.
+See [spec-checker rules](docs/specs/spec-checker.md) for exact rules and compatibility examples, including non-Python definitions that now need parentheses or quoted names.
 
 Pre-commit hook, `.git/hooks/pre-commit`:
 
