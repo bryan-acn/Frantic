@@ -56,7 +56,7 @@ Every CLI helper passes its model explicitly. The recorded Codex names are dated
 
 ### Safety and reports
 
-Editing CLI helpers use `workspace-write`; scouts use `read-only`. Do not widen permissions with `--approve-for-me`, `--dangerously-*`, `danger-full-access` or `--add-dir`. Tool incapability may go to a capable helper; user or permission-system refusal must not be retried or re-dispatched. A denied write alone does not establish incapability.
+Editing CLI helpers use `workspace-write`; scouts use `read-only`. Do not widen permissions with `--approve-for-me`, `--dangerously-*`, `danger-full-access` or `--add-dir`. A denial inside `codex exec` (sandbox write denial or "command execution approval is not supported in exec mode") is a capability limit: hand the part to a Claude implementer; never rerun Codex with wider permissions. A Claude Code permission prompt refused by the user or auto mode is a refusal: never retry or re-dispatch; tell the user.
 
 Read the `-o` report, the JSONL `thread_id` match, and, on nonzero exit, the last roughly 20 stderr lines. Exit 0 can still accompany a denied write.
 
@@ -253,7 +253,7 @@ The [project snippet](templates/AGENTS.md.snippet) covers spec-first work, YAGNI
 
 Specs live in `docs/specs/<area>.md`, with stable numbered rules and a Code map linking each rule to code and tests. The [template README](templates/docs/specs/README.md) defines the sections and syntax; [example-area.md](templates/docs/specs/example-area.md) shows them. Retired rule IDs are never reused.
 
-Briefs bind cited specs and generated test-case files by content hash using `git -C <repo> hash-object <file>`. Approved spec edits remain uncommitted until freeze. Implementers verify hashes before starting and reporting; derived cases are refreshed after spec edits. See [section 4](skills/frantic/SKILL.md#4-spawn).
+Briefs bind cited specs and generated test-case files by content hash using `git -C <repo> hash-object <file>`. Approved spec edits remain uncommitted until freeze. Implementers verify hashes before starting and reporting; on the fast or light path, run the before-reporting hash check first, then fill authorised code-map cells as the last edit. Report the checked hashes and that the cells were filled afterwards; the post-fill spec hash differs by design. Refresh derived cases after spec edits. See [section 4](skills/frantic/SKILL.md#4-spawn).
 
 ### Spec checker
 

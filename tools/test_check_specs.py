@@ -486,7 +486,7 @@ def test_manual_without_reason(tmp_path, tests):
         ("`tests/test_core.py::TestMissing::test_helper`",
          "`tests/test_core.py::TestMissing::test_helper`: no such test class"),
         ("`tests/test_missing.py::test_helper`", "`tests/test_missing.py::test_helper`: no such test file"),
-        ("`tests/Test_core.py::test_helper`", "`tests/Test_core.py::test_helper`: no such test file"),
+        ("`tests/Test_core.py::test_helper`", "`tests/Test_core.py::test_helper`: not of the form <path>/test_<name>.py::<test_name> or <path>/<name>_test.py::<test_name> (optionally ::<TestClass>::<test_name>)"),
         ("`tests/test_core.py::test_nope`", "`tests/test_core.py::test_nope`: no such test function"),
         ("`tests/test_core.py::test_help`", "`tests/test_core.py::test_help`: no such test function"),
         ("`tests/test_core.py::TestGroup`", "`tests/test_core.py::TestGroup`: no such test function"),
@@ -751,21 +751,42 @@ def test_staged_committed_link_escape(tmp_path, is_test):
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows directory junctions")
 @pytest.mark.parametrize("is_test", [False, True])
-@pytest.mark.parametrize("outside", [False, True])
-def test_windows_junction_containment(tmp_path, is_test, outside):
+@pytest.mark.parametrize("kind", ["outside", "chain", "missing", "internal", "linked-root"])
+def test_windows_junction_containment(tmp_path, monkeypatch, is_test, kind):
     root = build_repo(tmp_path / "root")
-    target = tmp_path / "outside" if outside else root / "inside"
-    target.mkdir()
-    (target / "test_core.py").write_bytes(b"def test_helper(): pass\n")
-    environment = {**os.environ, "SPEC_TEST_LINK": str(root / "linked"), "SPEC_TEST_TARGET": str(target)}
-    result = subprocess.run(["powershell", "-NoProfile", "-Command",
-        "New-Item -ItemType Junction -Path $env:SPEC_TEST_LINK -Target $env:SPEC_TEST_TARGET | Out-Null"],
-        env=environment, cwd=root, capture_output=True, text=True, timeout=20)
-    assert result.returncode == 0, result.stderr
-    rows = ["| DEMO-1 | `app` | `linked/test_core.py::test_helper` |"] if is_test else ["| DEMO-1 | `linked/test_core.py:test_helper` | manual: checked |"]
+    def junction(link, target):
+        environment = {**os.environ, "SPEC_TEST_LINK": str(link), "SPEC_TEST_TARGET": str(target)}
+        result = subprocess.run(["powershell", "-NoProfile", "-Command",
+            "New-Item -ItemType Junction -Path $env:SPEC_TEST_LINK -Target $env:SPEC_TEST_TARGET -ErrorAction Stop | Out-Null"],
+            env=environment, cwd=root, capture_output=True, text=True, timeout=20)
+        assert result.returncode == 0, result.stderr
+    target = root / "app" if kind in ("internal", "linked-root") else tmp_path / "outside"
+    target.mkdir(exist_ok=True)
+    (target / "test_x.py").write_bytes(b"def test_helper(): pass\n")
+    checked_root = root
+    reference = "linked/test_x.py"
+    if kind == "linked-root":
+        checked_root = tmp_path / "root-link"
+        junction(checked_root, root)
+        reference = "app/test_x.py"
+    else:
+        junction_target = target
+        if kind == "chain":
+            junction(root / "second", target)
+            junction_target = root / "second"
+        junction(root / "linked", junction_target)
+        if kind == "missing":
+            (target / "test_x.py").unlink()
+            target.rmdir()
+    rows = [f"| DEMO-1 | `app` | `{reference}::test_helper` |"] if is_test else [f"| DEMO-1 | `{reference}:test_helper` | manual: checked |"]
     (root / "docs/specs/demo.md").write_bytes(spec(rows=rows).encode())
-    problems = check_specs.check(root)
-    if outside:
+    original_read = Path.read_text
+    def guarded_read(path, *arguments, **keywords):
+        assert path.resolve().is_relative_to(root.resolve()), "outside content read"
+        return original_read(path, *arguments, **keywords)
+    monkeypatch.setattr(Path, "read_text", guarded_read)
+    problems = check_specs.check(checked_root)
+    if kind in ("outside", "chain", "missing"):
         assert len(problems) == 1
         assert ("no such test file" if is_test else "no such path") in problems[0]
     else:
@@ -790,4 +811,94 @@ def test_last_repeated_test_class_is_used(tmp_path):
 def test_separator_requires_three_cells(tmp_path):
     text = spec().replace("|---|---|---|", "|---|---|")
     assert problems_for(tmp_path, text) == ["demo.md: -: Code map header is not followed by a separator row"]
+
+
+@pytest.mark.parametrize("reference, problem", [
+    ("app/missing.py::test_x", check_specs.PYTHON_TEST_FORM),
+    ("app/core.py::test_x", check_specs.PYTHON_TEST_FORM),
+    ("tests/test_missing.py::test_x", "no such test file"),
+    ("app\\test_x.py::test_x", "no such test file"),
+    ("tests/test_core.py::test_helper", None),
+])
+def test_python_filename_form_precedes_file_lookup(tmp_path, reference, problem):
+    problems = row_problems(tmp_path, tests=f"`{reference}`")
+    assert problems == ([] if problem is None else [f"demo.md: DEMO-1: `{reference}`: {problem}"])
+
+
+def test_directory_spec_reports_read_error_and_suppresses_prior_problems(tmp_path):
+    root = build_repo(tmp_path, {"a.md": spec(rows=["| DEMO-1 | `missing.py` | manual: checked |"] )})
+    (root / "docs/specs/broken.md").mkdir()
+    result = run_checker(root)
+    assert (result.returncode, result.stdout, result.stderr) == (
+        2, "", "The specs could not be checked because a file could not be read: docs/specs/broken.md.\n")
+
+
+@pytest.mark.parametrize("kind", ["code", "terraform", "python-test", "other-test"])
+def test_cited_file_permission_error_names_relative_path(tmp_path, monkeypatch, capsys, kind):
+    reference, target = {
+        "code": ("`app/core.py:helper` | manual: checked", "app/core.py"),
+        "terraform": ("`infra/main.tf:variable.region` | manual: checked", "infra/main.tf"),
+        "python-test": ("`app` | `tests/test_core.py::test_helper`", "tests/test_core.py"),
+        "other-test": ("`app` | `app/card.ts::test_card`", "app/card.ts"),
+    }[kind]
+    root = build_repo(tmp_path, {"demo.md": spec(rows=[f"| DEMO-1 | {reference} |"] )})
+    if kind == "other-test":
+        (root / target).write_bytes(b"function test_card() {}")
+    original_read = Path.read_text
+    def unreadable(path, *arguments, **keywords):
+        if path == root / target:
+            raise PermissionError(13, "private OS error", str(path))
+        return original_read(path, *arguments, **keywords)
+    monkeypatch.setattr(Path, "read_text", unreadable)
+    monkeypatch.setattr(Path, "cwd", classmethod(lambda cls: root))
+    assert check_specs.main([]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == f"The specs could not be checked because a file could not be read: {target}.\n"
+
+
+@pytest.mark.parametrize("named_outside", [False, True])
+def test_read_error_without_inside_filename_hides_path(tmp_path, monkeypatch, capsys, named_outside):
+    root = build_repo(tmp_path / "repo")
+    def unreadable(*arguments, **keywords):
+        if named_outside:
+            raise PermissionError(13, "private OS error", str(tmp_path / "outside.txt"))
+        raise PermissionError("private OS error without filename")
+    monkeypatch.setattr(Path, "read_text", unreadable)
+    monkeypatch.setattr(Path, "cwd", classmethod(lambda cls: root))
+    assert check_specs.main([]) == 2
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err) == ("", "The specs could not be checked because a file could not be read.\n")
+
+
+def test_staged_read_error_is_not_export_error_and_cleans_temp(tmp_path, monkeypatch, capsys):
+    root = build_repo(tmp_path / "repo")
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True, timeout=20)
+    subprocess.run(["git", "add", "."], cwd=root, check=True, timeout=20)
+    temporary = tmp_path / "exports"
+    temporary.mkdir()
+    original_mkdtemp = check_specs.tempfile.mkdtemp
+    monkeypatch.setattr(check_specs.tempfile, "mkdtemp", lambda **keywords: original_mkdtemp(dir=temporary, **keywords))
+    original_read = Path.read_text
+    def unreadable(path, *arguments, **keywords):
+        if path.is_relative_to(temporary) and path.name == "demo.md":
+            raise PermissionError(13, "private OS error", str(path))
+        return original_read(path, *arguments, **keywords)
+    monkeypatch.setattr(Path, "read_text", unreadable)
+    monkeypatch.setattr(Path, "cwd", classmethod(lambda cls: root))
+    assert check_specs.main(["--staged"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "The specs could not be checked because a file could not be read: docs/specs/demo.md.\n"
+    assert list(temporary.iterdir()) == []
+
+
+def test_staged_temp_creation_failure_is_export_error(tmp_path, monkeypatch, capsys):
+    def cannot_create(**keywords):
+        raise PermissionError("private temporary folder")
+    monkeypatch.setattr(check_specs.tempfile, "mkdtemp", cannot_create)
+    monkeypatch.setattr(Path, "cwd", classmethod(lambda cls: tmp_path))
+    assert check_specs.main(["--staged"]) == 2
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err) == ("", "The git index could not be read.\n")
 

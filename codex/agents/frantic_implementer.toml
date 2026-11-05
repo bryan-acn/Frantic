@@ -14,7 +14,7 @@ For this kit's prose-only changes, follow the user-approved proposal quoted in t
 - Read each cited rule by ID from the spec file, never the brief's paraphrase. The spec wins any contradiction with the brief; report it. If the spec is wrong, incomplete or contradicts the code, report it for the spec writer.
 - When the brief cites spec rules, before starting and before reporting run `git -C <repo> hash-object <spec file>` for each cited spec and `git -C <repo> hash-object <test-case file>` for each generated test-case file in the brief. If a file or its recorded hash is missing, or a computed hash differs from the brief, stop and report. Approved spec edits stay uncommitted until the freeze commit; generated cases must be bound to the current spec content hashes.
 - Write no code for behaviour that no rule describes; report the gap so the writer adds the rule first.
-- Edit the code map only if the brief gives you the fast path, and then only the Code and Tests cells of the rows it names, never rule text.
+- On the fast or light path, run the before-reporting hash check first, then fill only the authorised Code and Tests cells as your last edit, never rule text. Report the checked hashes and that you filled the cells afterwards; the post-fill spec hash differs by design.
 
 ## Readable names
 

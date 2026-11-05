@@ -18,13 +18,21 @@ HELPER_STAGES = {"spec-writer": "spec writer", "implementer": "implementer", "re
 TOKEN_FIELDS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 
 
+class TimestampOutOfRange(ValueError):
+    """An ISO timestamp parsed but cannot be converted to local time."""
+
+
 def local_timestamp(value):
     if not isinstance(value, str):
         raise ValueError("missing timestamp")
-    return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone()
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    try:
+        return parsed.astimezone()
+    except (OSError, OverflowError, ValueError) as error:
+        raise TimestampOutOfRange from error
 
 
-def read_entries(path):
+def read_entries(path, *, codex=False, parse_timestamps=True):
     entries = []
     skipped = 0
     with path.open("rb") as transcript:
@@ -36,10 +44,25 @@ def read_entries(path):
             except (ValueError, TypeError, UnicodeError):
                 skipped += 1
                 continue
+            if not parse_timestamps:
+                entries.append((entry, None))
+                continue
             try:
                 timestamp = local_timestamp(entry.get("timestamp"))
-            except (ValueError, TypeError, OverflowError):
+            except TimestampOutOfRange:
+                skipped += 1
+                continue
+            except (ValueError, TypeError):
                 timestamp = None
+            if (codex and timestamp is not None and entry.get("type") == "session_meta"
+                    and isinstance(entry.get("payload"), dict)):
+                try:
+                    local_timestamp(entry["payload"].get("timestamp"))
+                except TimestampOutOfRange:
+                    skipped += 1
+                    entry["payload"]["timestamp"] = None
+                except (ValueError, TypeError):
+                    pass
             entries.append((entry, timestamp))
     return entries, skipped
 
@@ -54,6 +77,8 @@ def agent_links(entries, selected_date=None):
     """Join Agent tool-use IDs to toolUseResult.agentId."""
     tool_types = {}
     for entry, timestamp in entries:
+        if entry.get("type") != "assistant":
+            continue
         if selected_date is not None and (timestamp is None or timestamp.date() != selected_date):
             continue
         for block in content_blocks(entry):
@@ -176,15 +201,16 @@ def stage_for(agent_id, agents, metadata):
     return "other helpers"
 
 
-def string_values(value):
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, dict):
-        for item in value.values():
-            yield from string_values(item)
-    elif isinstance(value, list):
-        for item in value:
-            yield from string_values(item)
+def task_notification_text(entry):
+    if entry.get("type") != "user":
+        return ""
+    if "origin" in entry:
+        origin = entry["origin"]
+        if not isinstance(origin, dict) or origin.get("kind") != "task-notification":
+            return ""
+    message = entry.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    return content if isinstance(content, str) else ""
 
 
 def thread_ids(value):
@@ -257,13 +283,14 @@ def claude_rework(entries, direct_agents, selected_date):
     ordered = sorted(entries, key=lambda item: item[1].timestamp() if item[1] is not None else float("inf"))
     for entry, timestamp in ordered:
         today = timestamp is not None and timestamp.date() == selected_date
-        if today and entry.get("type") == "user":
-            for text in string_values(entry.get("message")):
-                for notification in re.findall(r"<task-notification>(.*?)</task-notification>", text, re.DOTALL):
-                    task = re.search(r"<task-id>(.*?)</task-id>", notification, re.DOTALL)
-                    status = re.search(r"<status>(failed|killed|stopped)</status>", notification)
-                    if task and status and task.group(1) in direct_agents:
-                        failed.add(task.group(1))
+        if today:
+            for notification in re.findall(r"<task-notification>(.*?)</task-notification>", task_notification_text(entry), re.DOTALL):
+                task = re.search(r"<task-id>(.*?)</task-id>", notification, re.DOTALL)
+                status = re.search(r"<status>(failed|killed|stopped)</status>", notification)
+                if task and status and task.group(1) in direct_agents:
+                    failed.add(task.group(1))
+        if entry.get("type") != "assistant":
+            continue
         for block in content_blocks(entry):
             if block.get("type") != "tool_use":
                 continue
@@ -315,7 +342,7 @@ def session_metrics(session_path, selected_date):
                 first_seen = timestamp.timestamp() if timestamp is not None else float("inf")
                 links[thread_id] = min(links.get(thread_id, float("inf")), first_seen)
             result = entry.get("toolUseResult")
-            if (isinstance(result, dict) and result.get("status") == "forked"
+            if (entry.get("type") == "user" and isinstance(result, dict) and result.get("status") == "forked"
                     and isinstance(result.get("commandName"), str)
                     and result["commandName"].split(":")[-1] in ("code-review", "security-review")
                     and isinstance(result.get("agentId"), str)):
@@ -369,15 +396,19 @@ def read_codex_sessions(codex_home):
     skipped = 0
     try:
         paths = sorted((codex_home / "sessions").rglob("*.jsonl"))
-        for path in paths:
-            entries, invalid_lines = read_entries(path)
-            skipped += invalid_lines
-            metadata = next((entry.get("payload") for entry, _ in entries
-                             if entry.get("type") == "session_meta"), None)
-            if isinstance(metadata, dict) and isinstance(metadata.get("id"), str):
-                sessions.append({"metadata": metadata, "entries": entries})
     except OSError:
         return [], 0
+    for path in paths:
+        try:
+            entries, invalid_lines = read_entries(path, codex=True)
+        except OSError:
+            skipped += 1
+            continue
+        skipped += invalid_lines
+        metadata = next((entry.get("payload") for entry, _ in entries
+                         if entry.get("type") == "session_meta"), None)
+        if isinstance(metadata, dict) and isinstance(metadata.get("id"), str):
+            sessions.append({"metadata": metadata, "entries": entries})
     return sessions, skipped
 
 
@@ -421,16 +452,21 @@ def failed_codex_run(entries, selected_date):
 
 def other_project_links(project_folder):
     links = set()
+    skipped = 0
     for folder in project_folder.parent.iterdir():
         if not folder.is_dir() or folder == project_folder:
             continue
         for session_path in folder.glob("*.jsonl"):
             paths = [session_path, *session_path.with_suffix("").glob("subagents/*.jsonl")]
             for path in paths:
-                entries, _ = read_entries(path)
+                try:
+                    entries, _ = read_entries(path, parse_timestamps=False)
+                except OSError:
+                    skipped += 1
+                    continue
                 for entry, _ in entries:
                     links.update(thread_ids(entry))
-    return links
+    return links, skipped
 
 
 def add_codex_metrics(sessions, codex_sessions, selected_date, foreign_links):
@@ -563,7 +599,8 @@ def main():
             session = session_metrics(path, arguments.date)
             skipped += session["skipped"]
             sessions.append(session)
-        foreign_links = other_project_links(arguments.project_folder.resolve())
+        foreign_links, unreadable_files = other_project_links(arguments.project_folder.resolve())
+        skipped += unreadable_files
     except OSError:
         parser.exit(1, "Cannot read project transcripts.\n")
     codex_sessions, codex_skipped = read_codex_sessions(arguments.codex_home)

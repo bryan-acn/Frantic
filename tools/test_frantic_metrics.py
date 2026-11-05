@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import subprocess
@@ -616,3 +617,191 @@ def test_invalid_project_and_unreadable_transcripts(tmp_path, monkeypatch, capsy
     assert error.value.code == 1
     captured = capsys.readouterr()
     assert captured.out == "" and captured.err == "Cannot read project transcripts.\n"
+
+
+def run_report_in_process(project, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), str(project), "--date", DAY.isoformat(),
+                                     "--codex-home", str(project.parent.parent / "codex")])
+    assert frantic_metrics.main() is None
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    return captured.out
+
+
+@pytest.mark.parametrize("shape, expected", [
+    ("tool-result-string", 0), ("tool-result-list", 0), ("text-list", 0),
+    ("human", 0), ("peer", 0), ("null-origin", 0), ("unknown-origin", 0),
+    ("task-notification", 1), ("absent-origin", 1),
+])
+def test_failed_notification_requires_delivered_message_shape(tmp_path, shape, expected):
+    text = "<task-notification><task-id>helper</task-id><status>failed</status></task-notification>"
+    entry = incoming(1)
+    entry["message"]["content"] = text
+    if shape.startswith("tool-result"):
+        content = text if shape == "tool-result-string" else [{"type": "text", "text": text}]
+        entry["message"]["content"] = [{"type": "tool_result", "content": content}]
+    elif shape == "text-list":
+        entry["message"]["content"] = [{"type": "text", "text": text}]
+    elif shape != "absent-origin":
+        entry["origin"] = None if shape == "null-origin" else {"kind": shape}
+    write_transcript(tmp_path / "12345678-session.jsonl", [agent_call("spawn"), agent_result("spawn", "helper"), entry, entry])
+    assert report_cells(run_report(tmp_path), "failed or stopped helpers") == [str(expected)] * 2
+
+
+def auxiliary_scan_fixture(project):
+    write_transcript(project / "12345678-session.jsonl", [assistant("main"), link_entry("linked")])
+    write_codex(project, "linked", [codex_tokens("linked", "linked-response")])
+    write_codex(project, "unlinked", [codex_tokens("unlinked", "unlinked-response")])
+    write_codex(project, "foreign", [codex_tokens("foreign", "foreign-response")])
+    sibling = project.parent / "sibling"
+    write_transcript(sibling / "other.jsonl", [link_entry("foreign")])
+    return sibling
+
+
+@pytest.mark.parametrize("location", ["foreign", "helper", "codex"])
+@pytest.mark.parametrize("failure", ["directory", "open", "mid-read", "vanished"])
+def test_unreadable_auxiliary_file_preserves_every_other_file(tmp_path, monkeypatch, capsys, location, failure):
+    sibling = auxiliary_scan_fixture(tmp_path)
+    baseline = run_report_in_process(tmp_path, monkeypatch, capsys)
+    assert report_cells(baseline, "codex helpers") == ["50 / 60 / 30 / 10"] * 2
+    assert report_cells(baseline, "helper count codex helpers") == ["1", "1"]
+    assert report_cells(baseline, "unlinked codex") == ["-", "1 / 50 / 60 / 30 / 10"]
+    bad_path = {"foreign": sibling / "x.jsonl", "helper": sibling / "other/subagents/agent-x.jsonl",
+                "codex": tmp_path.parent.parent / "codex/sessions/2020/01/01/rollout-x.jsonl"}[location]
+    bad_path.parent.mkdir(parents=True, exist_ok=True)
+    if failure == "directory":
+        bad_path.mkdir()
+    else:
+        # These partial lines must never link the unlinked run or add skipped-line counts.
+        write_transcript(bad_path, [link_entry("unlinked"), [], [], codex_tokens("linked", "partial", output_tokens=999)])
+        original_open = Path.open
+        class BrokenTranscript:
+            def __enter__(self):
+                return self
+            def __exit__(self, *arguments):
+                return False
+            def __iter__(self):
+                with original_open(bad_path, "rb") as stream:
+                    yield from stream
+                raise PermissionError(13, "fixture read failed", str(bad_path))
+        def failing_open(path, *arguments, **keywords):
+            if path == bad_path:
+                if failure == "mid-read":
+                    return BrokenTranscript()
+                error_type = FileNotFoundError if failure == "vanished" else PermissionError
+                raise error_type(13, "fixture open failed", str(path))
+            return original_open(path, *arguments, **keywords)
+        monkeypatch.setattr(Path, "open", failing_open)
+    report = run_report_in_process(tmp_path, monkeypatch, capsys)
+    assert report == baseline.replace("Skipped lines: 0", "Skipped lines: 1")
+
+
+@pytest.mark.parametrize("location", ["session", "helper", "codex"])
+@pytest.mark.parametrize("timestamp", ["0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-14:00",
+                                       "0001-01-01T00:00:00Z", "9999-12-31T23:59:59Z", "not-a-time"])
+def test_out_of_range_top_level_timestamp_is_skipped(tmp_path, location, timestamp):
+    session_path = write_transcript(tmp_path / "12345678-session.jsonl", [assistant("good"), link_entry("linked")])
+    codex_path = write_codex(tmp_path, "linked", [codex_tokens("linked", "good-response")])
+    baseline = run_report(tmp_path)
+    entry = codex_tokens("linked", "bad-response", output_tokens=999) if location == "codex" else assistant("bad-response", output=999)
+    entry["timestamp"] = timestamp
+    entry["content"] = json.dumps({"thread_id": "must-not-link"})
+    target = {"session": session_path, "helper": tmp_path / "12345678-session/subagents/agent-child.jsonl", "codex": codex_path}[location]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("ab") as stream:
+        stream.write((json.dumps(entry) + "\n").encode())
+    report = run_report(tmp_path)
+    if timestamp == "not-a-time":
+        expected_skipped = 0
+    elif timestamp.endswith("Z") and os.name != "nt":
+        try:
+            frantic_metrics.local_timestamp(timestamp)
+        except frantic_metrics.TimestampOutOfRange:
+            expected_skipped = 1
+        else:
+            expected_skipped = 0
+    else:
+        expected_skipped = 1
+    assert report == baseline.replace("Skipped lines: 0", f"Skipped lines: {expected_skipped}")
+
+
+@pytest.mark.parametrize("linked", [False, True])
+@pytest.mark.parametrize("both_timestamps", [False, True])
+def test_codex_metadata_out_of_range_counts_once_and_keeps_valid_lines(tmp_path, linked, both_timestamps):
+    write_transcript(tmp_path / "12345678-session.jsonl", [assistant("main"), *([link_entry("run")] if linked else [])])
+    path = write_codex(tmp_path, "run", [codex_tokens("run")])
+    entries = [json.loads(line) for line in path.read_bytes().splitlines()]
+    entries[0]["payload"]["timestamp"] = "0001-01-01T00:00:00+14:00"
+    if both_timestamps:
+        entries[0]["timestamp"] = "9999-12-31T23:59:59-14:00"
+    write_transcript(path, entries)
+    report = run_report(tmp_path)
+    assert "Skipped lines: 1" in report
+    assert report_cells(report, "helper count codex helpers") == ["0", "0"]
+    expected_tokens = "50 / 60 / 30 / 10" if linked and not both_timestamps else "0 / 0 / 0 / 0"
+    assert report_cells(report, "codex helpers") == [expected_tokens] * 2
+    if not linked:
+        assert report_cells(report, "unlinked codex") == ["-", "0 / 0 / 0 / 0 / 0" if both_timestamps else "1 / 50 / 60 / 30 / 10"]
+
+
+def test_foreign_timestamp_and_bad_lines_do_not_affect_links_or_skipped_count(tmp_path):
+    sibling = auxiliary_scan_fixture(tmp_path)
+    entries = [link_entry("foreign"), [], {"timestamp": "not-a-time"}]
+    entries[0]["timestamp"] = "0001-01-01T00:00:00+14:00"
+    write_transcript(sibling / "other.jsonl", entries)
+    report = run_report(tmp_path)
+    assert "Skipped lines: 0" in report
+    assert report_cells(report, "unlinked codex") == ["-", "1 / 50 / 60 / 30 / 10"]
+
+
+@pytest.mark.parametrize("location", ["session", "helper"])
+def test_own_project_unreadable_transcript_still_fails(tmp_path, monkeypatch, capsys, location):
+    auxiliary_scan_fixture(tmp_path)
+    target = tmp_path / ("broken.jsonl" if location == "session" else "12345678-session/subagents/agent-broken.jsonl")
+    target.mkdir(parents=True)
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), str(tmp_path), "--codex-home", str(tmp_path.parent.parent / "codex")])
+    with pytest.raises(SystemExit) as error:
+        frantic_metrics.main()
+    assert error.value.code == 1
+    captured = capsys.readouterr()
+    assert captured.out == "" and captured.err == "Cannot read project transcripts.\n"
+
+
+def test_user_quoted_tool_calls_do_not_create_helpers_or_respawns(tmp_path):
+    entries = [agent_call("real"), agent_result("real", "real-helper"),
+               agent_call("real-bash", name="Bash", command='codex exec -o "codex-part-report.md"')]
+    for tool_id, name, command in (("quoted-agent", "Agent", None),
+                                  ("quoted-bash", "Bash", 'codex exec -o "codex-part-report.md"')):
+        entry = agent_call(tool_id, name=name, command=command)
+        entry["type"] = "user"
+        entry["origin"] = {"kind": "human"}
+        entries.extend([entry, agent_result(tool_id, "quoted-helper")])
+    write_transcript(tmp_path / "12345678-session.jsonl", entries)
+    report = run_report(tmp_path)
+    assert report_cells(report, "helper count implementer") == ["1", "1"]
+    assert report_cells(report, "respawned parts") == ["0", "0"]
+
+
+def test_non_user_fork_record_does_not_hide_nested_helper(tmp_path):
+    write_transcript(tmp_path / "12345678-session.jsonl", [agent_call("spawn", agent_type="reviewer"),
+                                                         agent_result("spawn", "parent")])
+    quoted = assistant("quoted-fork")
+    quoted["toolUseResult"] = {"status": "forked", "commandName": "code-review", "agentId": "child"}
+    folder = tmp_path / "12345678-session/subagents"
+    write_transcript(folder / "agent-parent.jsonl", [quoted])
+    write_transcript(folder / "agent-child.jsonl", [assistant("child")])
+    (folder / "agent-child.meta.json").write_bytes(b'{"parentAgentId":"parent"}')
+    assert report_cells(run_report(tmp_path), "nested helpers") == ["1", "1"]
+
+
+def test_unparseable_metadata_timestamp_does_not_count_as_out_of_range(tmp_path):
+    write_transcript(tmp_path / "12345678-session.jsonl", [link_entry("run")])
+    path = write_codex(tmp_path, "run", [codex_tokens("run")])
+    entries = [json.loads(line) for line in path.read_bytes().splitlines()]
+    entries[0]["timestamp"] = "not-a-time"
+    entries[0]["payload"]["timestamp"] = "0001-01-01T00:00:00+14:00"
+    write_transcript(path, entries)
+    report = run_report(tmp_path)
+    assert "Skipped lines: 0" in report
+    assert report_cells(report, "helper count codex helpers") == ["0", "0"]
+    assert report_cells(report, "codex helpers") == ["50 / 60 / 30 / 10"] * 2

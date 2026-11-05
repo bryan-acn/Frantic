@@ -216,12 +216,12 @@ class SpecFile:
         if not test_ref:
             return PYTHON_TEST_FORM
         path_text, class_name, test_name = test_ref.groups()
+        file_name = re.split(r"[/\\]", path_text)[-1]
+        if not (file_name.startswith("test_") or file_name.endswith("_test.py")):
+            return PYTHON_TEST_FORM
         target = resolve_exact_case(self.root, path_text)
         if target is None or not target.is_file():
             return "no such test file"
-        file_name = path_text.rsplit("/", 1)[-1]
-        if not (file_name.startswith("test_") or file_name.endswith("_test.py")):
-            return PYTHON_TEST_FORM
         tree = self.test_tree(target)
         if tree is None:
             return "test file doesn't parse"
@@ -388,25 +388,54 @@ def quote(text, limit=60):
     return '"' + (text if len(text) <= limit else text[:limit] + "...") + '"'
 
 
+class IndexExportError(Exception):
+    """The git index could not be exported into a temporary folder."""
+
+
+class SpecsUnreadable(Exception):
+    def __init__(self, root, error):
+        message = "The specs could not be checked because a file could not be read"
+        if error.filename:
+            try:
+                path = Path(error.filename)
+                if not path.is_absolute():
+                    path = Path(root) / path
+                relative_path = path.resolve().relative_to(Path(root).resolve()).as_posix()
+            except (OSError, ValueError, RuntimeError):
+                pass
+            else:
+                message += ": " + relative_path.replace("\r", "\\r").replace("\n", "\\n")
+        super().__init__(message + ".")
+
+
 def check(root):
     root = Path(root)
     first_definition_file = {}
     problems = []
-    spec_paths = sorted((root / "docs" / "specs").glob("*.md"), key=lambda path: path.name)
-    for path in spec_paths:
-        if path.name == "README.md":
-            continue
-        problems += SpecFile(root, path, first_definition_file).check()
+    try:
+        spec_paths = sorted((root / "docs" / "specs").glob("*.md"), key=lambda path: path.name)
+        for path in spec_paths:
+            if path.name == "README.md":
+                continue
+            problems += SpecFile(root, path, first_definition_file).check()
+    except OSError as error:
+        raise SpecsUnreadable(root, error) from error
     return problems
 
 
 def check_staged(root):
-    export_dir = tempfile.mkdtemp(prefix="check_specs_")
     try:
-        subprocess.run(
-            ["git", "checkout-index", "--all", f"--prefix={Path(export_dir).as_posix()}/"],
-            cwd=root, check=True, capture_output=True
-        )
+        export_dir = tempfile.mkdtemp(prefix="check_specs_")
+    except OSError as error:
+        raise IndexExportError from error
+    try:
+        try:
+            subprocess.run(
+                ["git", "checkout-index", "--all", f"--prefix={Path(export_dir).as_posix()}/"],
+                cwd=root, check=True, capture_output=True
+            )
+        except (OSError, subprocess.CalledProcessError) as error:
+            raise IndexExportError from error
         report_missing_specs(export_dir)
         return check(export_dir)
     finally:
@@ -420,17 +449,20 @@ def report_missing_specs(root):
 
 def main(arguments):
     root = Path.cwd()
-    if arguments == ["--staged"]:
-        try:
+    try:
+        if arguments == ["--staged"]:
             problems = check_staged(root)
-        except (OSError, subprocess.CalledProcessError):
-            print("The git index could not be read.", file=sys.stderr)
+        elif not arguments:
+            report_missing_specs(root)
+            problems = check(root)
+        else:
+            print("usage: python check_specs.py [--staged] (run from the project root)", file=sys.stderr)
             return 2
-    elif not arguments:
-        report_missing_specs(root)
-        problems = check(root)
-    else:
-        print("usage: python check_specs.py [--staged] (run from the project root)", file=sys.stderr)
+    except IndexExportError:
+        print("The git index could not be read.", file=sys.stderr)
+        return 2
+    except SpecsUnreadable as error:
+        print(str(error), file=sys.stderr)
         return 2
     if problems:
         sys.stdout.reconfigure(errors="backslashreplace")
