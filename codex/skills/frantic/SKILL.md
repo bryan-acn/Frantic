@@ -136,6 +136,6 @@ Triggers:
    - Anything worth keeping from the ledger folder: copy it to `handoff-files/` next to the handoff and list the paths.
 3. Tell the user the handoff path. If section 0 names a pending-decisions file, put pending asks there and link it; otherwise list them in the handoff.
 4. End of day only, with at least two distinct incidents today (new learning, failed/redone helper, review needing fixes, user correction): run the self-improvement review in `references/limits.md`, including its live repo opt-out check.
-5. Tell the user the handoff path; at end of day, after step 1, add that they can start a new thread; if a critic is running, record its thread and report path so the next session can finish.
+5. At end of day, after step 1, tell the user they can start a new thread; if a critic is running, record its thread and report path so the next session can finish.
 
 Worktrees, scale-out and limits: `references/limits.md`. Read it only when one comes up.

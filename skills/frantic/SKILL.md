@@ -134,6 +134,6 @@ Triggers:
    - Copy other scratchpad artefacts worth keeping to the same `handoff-files/`; list their paths.
 3. Tell the user the handoff path. If main-thread rules name a pending-decisions file, put pending asks there and link it; otherwise list them in the handoff.
 4. End of day only, with at least two distinct incidents today (new learning, failed/redone helper, review needing fixes, user correction) and usable Codex: run `${CLAUDE_SKILL_DIR}/self-review.md`, including its live repo opt-out check.
-5. Tell the user the handoff path; at end of day, after step 1, add that they can run /clear (only the user can); the main-thread rules read the handoff at the start of the cleared session. If step 4 started the critic, say it runs in the background; no need to wait.
+5. At end of day, after step 1, tell the user they can run /clear (only the user can); the main-thread rules read the handoff at the start of the cleared session. If step 4 started the critic, say it runs in the background; no need to wait.
 
 Worktrees, scale-out, limits and Codex helpers: `${CLAUDE_SKILL_DIR}/reference.md`. Read it only when one comes up.

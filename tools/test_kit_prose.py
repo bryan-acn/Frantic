@@ -199,7 +199,7 @@ def test_checkpoints_exclude_clear_invitation(relative_path):
     assert "steps 2 and 3" in triggers
     assert "steps 2, 3 and 5" not in handoff
     invitation = next(line for line in handoff.splitlines() if line.startswith("5. "))
-    assert "at end of day, after step 1" in invitation
+    assert "at end of day, after step 1" in invitation.lower()
     assert "3. Tell the user the handoff path." in handoff
 
 
