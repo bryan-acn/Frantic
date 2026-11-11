@@ -78,6 +78,7 @@ In every brief, name the repo and cite applicable rule IDs; grep before quoting 
 - Any commit, push, merge, tag, deploy or external change the user authorised for this part in this session. Say nothing otherwise; the default is none.
 - Fast or light path: authorise only its rules' Code and Tests cells, after the hash check (section 4).
 - Codex only: build it with the command in `reference.md`, which adds the working-folder line and the definition body, so you never re-read the definition. A read-only scout gets the short scout brief there instead (no definition, no progress file).
+- Codex only: restate the repo's code standards as checkable limits in the task brief (e.g. maximum function length, names taken from the spec's Terms section); prose like "readable" alone was followed loosely.
 
 ## 5. While helpers run
 
