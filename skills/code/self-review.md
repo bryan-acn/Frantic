@@ -4,9 +4,9 @@ End of day only, after at least two distinct incidents that day (code's SKILL.md
 
 Codex: use the ledger's usable path; if none or missing, skip (code's SKILL.md section 8, step 4).
 
-Digest. Before sending any repo material to Codex, resolve every repo named by today's ledgers/handoffs and read its own CLAUDE.md and AGENTS.md for a Codex opt-out, as well as checking ledger opt-outs. An opted-out, missing or unreadable repo means skip this review: the whole-folder digest cannot safely separate its material. Missing individual instruction files are fine when the repo exists and is readable. Never infer permission from a ledger alone.
+Digest. Before sending any repo material to Codex, resolve every repo named by today's ledgers/handoffs and read its own CLAUDE.md and AGENTS.md for a Codex opt-out, as well as checking ledger opt-outs. An opted-out, missing or unreadable repo means skip this review: the whole-folder digest cannot safely separate its material. Missing individual instruction files are fine when the repo exists and is readable. Never infer permission from a ledger alone. For a generic run in a non-git folder (a ledger `Folder:` line), the Codex opt-out check reads that folder's CLAUDE.md and AGENTS.md exactly as it does a repo's.
 
-`<today>` is `YYYY-MM-DD`; `<project folder>` is `$HOME/.claude/projects/<start-folder slug>`, the session's start-folder project folder where transcripts live (not `~` inside quotes). Pass this transcript folder to `frantic_metrics.py`, even when the pinned repo differs. Build the digest in one shell call so the main thread never reads its parts, with one `git -C <repo> log` line per cleared repo:
+`<today>` is `YYYY-MM-DD`; `<project folder>` is `$HOME/.claude/projects/<start-folder slug>`, the session's start-folder project folder where transcripts live (not `~` inside quotes). Pass this transcript folder to `frantic_metrics.py`, even when the pinned repo differs. Build the digest in one shell call so the main thread never reads its parts, with one `git -C <repo> log` line per cleared repo (none for a non-git folder):
 
 ```sh
 { printf '# Handoffs\n'; find "<project folder>" -maxdepth 1 -name 'handoff*.md' -newermt "<today>" -print -exec cat {} \;

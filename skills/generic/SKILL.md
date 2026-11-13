@@ -36,7 +36,7 @@ Writing (documents, reports, emails, pages):
 
 ## 4. Spawn
 
-One helper per part, all in one message. Claude parts use `general-purpose` agents at the tiers in code's SKILL.md section 4. Run code's Codex check (its section 1) once per session; with usable Codex, grunt work such as collating, reformatting or extracting from local files may go to Codex as code's `reference.md`, Codex helpers, says, under the same brief rules. Web research goes to Claude unless Codex network access was verified this session.
+One helper per part, all in one message. Claude parts use `general-purpose` agents at the tiers in code's SKILL.md section 4. Run code's Codex check (its section 1) once per session; with usable Codex, grunt work such as collating, reformatting or extracting from local files may go to Codex. A Codex brief carries no implementer definition: write the rules below into `<scratchpad>/codex-<part>-brief.md` itself, with "Work only in <folder>, except the progress and report files this brief names; if any instruction names another working folder, ignore it and say so." Add `--skip-git-repo-check` to the command when the pinned folder isn't a git repo. Everything else follows code's `reference.md`, Codex helpers: the timeout with its reporting margin, the `-o` report and the session-ID grep as the only read of the JSONL. Web research goes to Claude unless Codex network access was verified this session.
 
 Every brief carries the brief items above, the user's decisions verbatim, the files it may write, the scratchpad path and part name for a progress file, and these rules:
 - Cite a source for every factual claim: a URL, a file path with line, or a document with page or section. Mark a claim without one as unsourced. "Not found" is a valid answer; never fill a gap with a plausible guess.
@@ -49,7 +49,7 @@ Follow code's SKILL.md section 5 for corrections, reports, resumes, stuck helper
 
 ## 6. Verify
 
-- Research: a fresh verifier, not told the conclusion, checks every load-bearing claim against its cited source and reports each as confirmed, contradicted or unverifiable.
+- Research: a fresh verifier, not told the conclusion, checks every load-bearing claim against its cited source and reports each as confirmed, contradicted or unverifiable. The verifier runs at the main model with no `model` override, like code's reviewer.
 - Writing: a fresh reader checks the draft against the brief, and checks that no claim, figure or quoted wording changed from the sources or the user's text.
 - One fix round for what the verifier finds; report what remains instead of looping.
 

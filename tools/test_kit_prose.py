@@ -338,6 +338,52 @@ def test_generic_writing_ends_with_reader_test_and_check_questions(relative_path
     assert 'End with 2-3 "check these" questions, each tied to one specific claim' in prose
 
 
+
+def test_generic_codex_brief_has_no_definition_and_skips_git_check_outside_repos():
+    prose = read_prose(GENERIC_SKILLS[0])
+    assert "A Codex brief carries no implementer definition" in prose
+    assert "Add `--skip-git-repo-check` to the command when the pinned folder isn't a git repo" in prose
+    assert "the timeout with its reporting margin, the `-o` report and the session-ID grep" in prose
+    assert "as code's `reference.md`, Codex helpers, says, under the same brief rules" not in prose
+
+
+@pytest.mark.parametrize("relative_path", ("hooks/compaction-handoff.md", *STARTUP_RULES))
+def test_handoff_rules_name_generic_non_repo_variant(relative_path):
+    prose = read_prose(relative_path)
+    assert "when the ledger has a `Folder:` line (a generic run), the non-repo handoff variant" in prose
+    assert "section 8 of `frantic:generic` (plugin) or `generic` (installed by hand) also applies" in prose
+    assert "whichever skill the" not in prose
+
+
+def test_self_review_opt_out_check_covers_non_git_folders():
+    prose = read_prose("skills/code/self-review.md")
+    assert (
+        "For a generic run in a non-git folder (a ledger `Folder:` line), the Codex opt-out check reads "
+        "that folder's CLAUDE.md and AGENTS.md exactly as it does a repo's."
+    ) in prose
+    assert "line per cleared repo (none for a non-git folder)" in prose
+
+
+@pytest.mark.parametrize("relative_path", GENERIC_SKILLS)
+def test_generic_verifier_runs_at_main_model(relative_path):
+    assert "The verifier runs at the main model with no `model` override, like code's reviewer." in read_prose(relative_path)
+
+
+@pytest.mark.parametrize("relative_path", STARTUP_RULES)
+def test_small_tasks_route_by_kind(relative_path):
+    prose = read_prose(relative_path)
+    assert (
+        "small code tasks take the code skill's light path; small non-code tasks go to one generic helper, "
+        "with the verifier still running when claims are load-bearing."
+    ) in prose
+    assert "a small task takes the code skill's light path" not in prose
+
+
+def test_startup_rules_share_handoff_and_small_task_lines():
+    session_start, snippet = (read_prose(path).splitlines() for path in STARTUP_RULES)
+    for marker in ("small code tasks take", "the non-repo handoff variant"):
+        assert [line for line in session_start if marker in line] == [line for line in snippet if marker in line]
+
 def test_tools_readme_lists_every_script_and_only_existing_ones():
     listed = set(re.findall(r"^- `([^`]+)`:", read_prose("tools/README.md"), flags=re.MULTILINE))
     scripts = {

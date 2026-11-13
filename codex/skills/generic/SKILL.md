@@ -48,7 +48,7 @@ Follow section 5 of `~/.codex/skills/code/SKILL.md` for corrections, reports, st
 
 ## 6. Verify
 
-- Research: a fresh verifier, not told the conclusion, checks every load-bearing claim against its cited source and reports each as confirmed, contradicted or unverifiable.
+- Research: a fresh verifier, not told the conclusion, checks every load-bearing claim against its cited source and reports each as confirmed, contradicted or unverifiable. The verifier runs at the main model with no `model` override, like code's reviewer.
 - Writing: a fresh reader checks the draft against the brief, and checks that no claim, figure or quoted wording changed from the sources or the user's text.
 - One fix round for what the verifier finds; report what remains instead of looping.
 
