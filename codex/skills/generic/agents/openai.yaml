@@ -1,0 +1,4 @@
+interface:
+  display_name: "Frantic generic"
+  short_description: "Parallel research and writing helpers with checks"
+  default_prompt: "Use $generic to brief, split and fan out this research or writing task with parallel helpers, then verify it."

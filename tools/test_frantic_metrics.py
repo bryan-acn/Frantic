@@ -9,7 +9,7 @@ import sys
 import pytest
 
 
-SCRIPT = Path(__file__).resolve().parent.parent / "skills" / "frantic" / "frantic_metrics.py"
+SCRIPT = Path(__file__).resolve().parent / "frantic_metrics.py"
 _spec = importlib.util.spec_from_file_location("frantic_metrics", SCRIPT)
 frantic_metrics = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(frantic_metrics)

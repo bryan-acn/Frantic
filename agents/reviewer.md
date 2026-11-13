@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Frantic reviewer. Reviews a frozen, locally committed tree against the baseline with code-review and, where needed, security-review, checks the code against the spec rule by rule and triages each finding. Edits no files. Spawned by the frantic skill.
+description: Frantic reviewer. Reviews a frozen, locally committed tree against the baseline with code-review and, where needed, security-review, checks the code against the spec rule by rule and triages each finding. Edits no files. Spawned by the code skill.
 effort: high
 background: true
 ---

@@ -1,6 +1,6 @@
 ---
 name: spec-writer
-description: Frantic spec writer. Writes or updates the numbered behaviour rules in docs/specs/ before any code, backfills a spec from the code for an area that has none, and fills in the code map after integration. Owns only spec files and edits no code. Spawned by the frantic skill.
+description: Frantic spec writer. Writes or updates the numbered behaviour rules in docs/specs/ before any code, backfills a spec from the code for an area that has none, and fills in the code map after integration. Owns only spec files and edits no code. Spawned by the code skill.
 background: true
 ---
 
