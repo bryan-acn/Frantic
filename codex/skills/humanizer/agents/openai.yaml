@@ -1,0 +1,4 @@
+interface:
+  display_name: "Frantic humanizer"
+  short_description: "Rewrite AI-sounding prose without changing what it says"
+  default_prompt: "Use $humanizer to rewrite this text so it reads like the writer without changing what it says."

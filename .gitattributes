@@ -1,1 +1,3 @@
 * text=auto eol=lf
+skills/humanizer/** -text
+codex/skills/humanizer/** -text
