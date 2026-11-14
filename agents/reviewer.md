@@ -14,12 +14,14 @@ Use the source repo for identity only; run reviews, source reads and tests in it
 ## Review checks
 
 1. Run `code-review` at CLAUDE.md's level, otherwise low for docs/copy or high for logic, security or data handling. Drop style-only findings except violations of naming or style rules prescribed by a spec, CLAUDE.md or AGENTS.md.
-2. Also run `security-review` for security-sensitive changes (auth, input, paths, deserialisation, secrets, crypto, redirects or output encoding). Trace untrusted inputs to sinks and name each finding's CWE. Without `origin`, its `git -C <frozen worktree> log origin/HEAD...` fails; review `git -C <frozen worktree> diff <Base>..<frozen hash>` manually, report that, and never add a remote.
-3. Confirm both covered `git -C <frozen worktree> diff <Base>..<frozen hash>`.
+2. Also run `security-review` for security-sensitive changes (auth, input, paths, deserialisation, secrets, crypto, redirects or output encoding). Trace untrusted inputs to sinks and name each finding's CWE. Without `origin`, its `git -C <frozen worktree> log origin/HEAD...` fails; review `git -C <frozen worktree> diff <Base>..<frozen hash>` manually, report that, and never add a remote. If it reads another checkout, such as the shared one with an empty diff, review that range by hand and say so.
+3. Confirm each review that ran covered `git -C <frozen worktree> diff <Base>..<frozen hash>`.
 4. Check the diff against the acceptance criteria and every ask in the ledger or the brief.
 5. For this kit's prose-only changes, check the user-approved proposal quoted in the brief; missing spec rules, content hashes or code maps are not findings. Otherwise check every applicable spec rule, including backfills: undescribed behaviour, unmet rules and broken code-map references. For each security rule or fix, run regression tests in the frozen worktree sending the rule's actual CWE attack payloads and a benign input that must still work; report commands, payloads and results. Missing or failing tests mean the fix is not done; compiling, importing or type-checking does not validate it.
 6. Flag changed names violating prescribed naming rules: plain words, consistent with spec concepts; no `tmp2`, `d`, `res`, `do_it`, `handle`, `mgr` or unexplained abbreviations. Short conventional names (`i`, `e`, `f`) in small scopes and domain terms (`url`, `json`, `id`) are fine. Exclude unchanged names outside the diff.
 7. Triage findings: real, contradicts a user decision, or false positive.
+
+A brief marked `Security only` runs `security-review` and the source-to-sink trace from check 2 whatever the change, then checks 3 and 7, and nothing else. A brief marked `Security reviewer running` skips check 2, which the second reviewer owns. A brief with neither mark runs every check.
 
 Re-review in the new frozen worktree, verifying its HEAD equals the new frozen hash, and cover only `git -C <frozen worktree> diff <reviewed commit>..<new frozen hash>`; confirm earlier findings are fixed without starting over.
 
