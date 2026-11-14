@@ -54,7 +54,7 @@ To install or upgrade by hand, ask Claude (or Codex) to read [docs/install.md](d
 As a plugin, where your settings allow marketplaces and plugin hooks (our managed settings do not; see [docs/core.md](docs/core.md#plugin-install-not-available-under-our-managed-settings)):
 
 ```sh
-claude plugin marketplace add <repo-url>
+claude plugin marketplace add https://appsecbot@dev.azure.com/appsecbot/Automations/_git/Frantic
 claude plugin install frantic@frantic
 ```
 
@@ -63,7 +63,7 @@ The skills are then `/frantic:code`, `/frantic:generic`, `/frantic:housekeeping`
 A fresh by-hand install, on macOS or Linux, looks like this. Check for existing folders first; these commands overwrite them.
 
 ```sh
-git clone <repo-url> frantic
+git clone https://appsecbot@dev.azure.com/appsecbot/Automations/_git/Frantic frantic
 mkdir -p ~/.claude/skills ~/.claude/agents ~/.claude/tools
 cp -R frantic/skills/code frantic/skills/generic frantic/skills/housekeeping frantic/skills/task-list frantic/skills/humanizer ~/.claude/skills/
 cp frantic/agents/*.md ~/.claude/agents/

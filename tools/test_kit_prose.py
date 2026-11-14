@@ -1,5 +1,6 @@
 """Guard approved prose fixes and re-review decisions in both kits."""
 
+import fnmatch
 from pathlib import Path
 import re
 
@@ -21,6 +22,7 @@ BLANKET_ANSWER_RULE = (
     "before acting against a recommendation."
 )
 TOOLS_DIR = REPO_ROOT / "tools"
+AZURE_REPO_URL = "https://appsecbot@dev.azure.com/appsecbot/Automations/_git/Frantic"
 FEATURE_SLICING_RULE = (
     "Take every new ask as its own feature: slice changes so each ships, reviews and backs out on its own; "
     "bundle only parts that touch the same lines; tell the user the split in one line and nudge once when a change grows."
@@ -592,6 +594,49 @@ def test_install_copies_humanizer_in_both_shells():
         assert install.count(install_line) == 1, install_line
     assert install.count('echo "Humanizer matches the clone"') == 2
     assert install.count('{ "Humanizer matches the clone" }') == 2
+
+
+def code_blocks(prose, language):
+    return re.findall(rf"```{language}\n(.*?)```", prose, re.S)
+
+
+def test_install_dashboard_rule_keeps_the_users_whole_bullet():
+    install = read_prose("docs/install.md")
+    dashboard_rule = next(line for line in section(install, 4).splitlines() if line.startswith("- Dashboard bullet:"))
+    assert "replace `<your watcher command>`" not in dashboard_rule
+    assert "replace the whole new dashboard bullet with the user's old bullet, unchanged and byte for byte" in dashboard_rule
+    assert "including any text after the watcher command" in dashboard_rule
+    verify = section(install, 8)
+    assert "\"<backup>/claude/CLAUDE.md\" | grep -vF '<your watcher command>'" in "".join(code_blocks(verify, "sh"))
+    powershell_verify = "".join(code_blocks(verify, "powershell"))
+    assert '$oldClaudeMd = "<backup>\\claude\\CLAUDE.md"' in powershell_verify
+    assert "$newDashboard -cne $oldDashboard" in powershell_verify
+
+
+def test_install_sh_merge_takes_every_saved_kit_learnings_file():
+    install = read_prose("docs/install.md")
+    merge_code = "".join(code_blocks(section(install, 6), "sh"))
+    for side in ("claude", "codex"):
+        saved_patterns = [
+            pattern for pattern in re.findall(r"saved-learnings-[\w*?-]+\.md", merge_code) if f"-{side}-" in pattern
+        ]
+        assert saved_patterns, side
+        for layout in ("frantic", "code", "housekeeping"):
+            saved_name = f"saved-learnings-{side}-{layout}.md"
+            assert any(fnmatch.fnmatchcase(saved_name, pattern) for pattern in saved_patterns), saved_name
+    save_section = section(install, 3)
+    assert save_section.count("belongs to the user's own housekeeping skill (step 2 backed it up)") == 2
+
+
+def test_install_and_readme_name_the_azure_repo():
+    install_clone = section(read_prose("docs/install.md"), 0)
+    assert f"git clone {AZURE_REPO_URL} frantic" in install_clone
+    assert "use that copy's URL instead" in install_clone
+    readme = read_prose("README.md")
+    assert f"claude plugin marketplace add {AZURE_REPO_URL}" in readme
+    assert f"git clone {AZURE_REPO_URL} frantic" in readme
+    for relative_path in ("README.md", "docs/core.md", "docs/install.md"):
+        assert "<repo-url>" not in read_prose(relative_path), relative_path
 
 
 def frontmatter(relative_path):
