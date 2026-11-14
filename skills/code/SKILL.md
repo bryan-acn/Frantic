@@ -5,7 +5,7 @@ description: Run a coding task: a spec writer, then parallel background helpers 
 
 # Orchestrate a coding task
 
-Goals, in order: accuracy, even at higher wall-clock or token cost; the main thread stays unblocked; small, exact context; wall-clock speed over token cost. Use this kit's agents, built-ins and skills, plus Codex CLI when available (section 1).
+Use this kit's agents, built-ins and skills, plus Codex CLI when available (section 1).
 
 The main-thread rules come from the plugin's SessionStart hook or, for a by-hand install, the CLAUDE.md snippet; they apply throughout.
 

@@ -5,7 +5,7 @@ description: Fan out non-code work (research, writing, editing documents, summar
 
 # Orchestrate non-code work
 
-Goals, in order: accuracy, even at higher wall-clock or token cost; the main thread stays unblocked; small, exact context; wall-clock speed over token cost. This skill keeps the code skill's setup (ledger, handoffs, learnings, self-review) and replaces its spec with a brief. The code skill's files are in `${CLAUDE_SKILL_DIR}/../code/`: `SKILL.md`, `reference.md`, `learnings.md`, `self-review.md`.
+This skill keeps the code skill's setup (ledger, handoffs, learnings, self-review) and replaces its spec with a brief. The code skill's files are in `${CLAUDE_SKILL_DIR}/../code/`: `SKILL.md`, `reference.md`, `learnings.md`, `self-review.md`.
 
 The main-thread rules come from the plugin's SessionStart hook, or from the CLAUDE.md snippet when the kit is installed by hand. They apply throughout.
 
