@@ -384,6 +384,23 @@ def test_startup_rules_share_handoff_and_small_task_lines():
     for marker in ("small code tasks take", "the non-repo handoff variant"):
         assert [line for line in session_start if marker in line] == [line for line in snippet if marker in line]
 
+MAIN_THREAD_GOALS = (
+    "Goals, in order: accuracy, even at higher wall-clock or token cost; the main thread stays unblocked; "
+    "small, exact context; wall-clock speed over token cost."
+)
+
+
+def test_main_thread_goals_live_in_startup_rules_not_claude_skills():
+    for relative_path in STARTUP_RULES:
+        assert read_prose(relative_path).count(MAIN_THREAD_GOALS) == 1, relative_path
+    goals_lines = [
+        [line for line in read_prose(path).splitlines() if MAIN_THREAD_GOALS in line] for path in STARTUP_RULES
+    ]
+    assert goals_lines[0] == goals_lines[1] == ["- " + MAIN_THREAD_GOALS]
+    for relative_path in (SKILLS[0], GENERIC_SKILLS[0]):
+        assert "Goals, in order" not in read_prose(relative_path), relative_path
+
+
 def test_tools_readme_lists_every_script_and_only_existing_ones():
     listed = set(re.findall(r"^- `([^`]+)`:", read_prose("tools/README.md"), flags=re.MULTILINE))
     scripts = {
