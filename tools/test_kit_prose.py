@@ -198,7 +198,7 @@ def test_cli_timeout_includes_reporting_margin(relative_path):
 
 
 def test_claude_skill_stays_within_word_budget():
-    assert len(read_prose(SKILLS[0]).split()) <= 3150
+    assert len(read_prose(SKILLS[0]).split()) <= 3210
 
 
 def test_critic_timeouts_include_reporting_margin():
@@ -296,7 +296,55 @@ def test_reviewer_effort_precedence_is_explicitly_assumed():
 
 
 def test_codex_skill_stays_within_word_budget():
-    assert len(read_prose(SKILLS[1]).split()) <= 2916
+    assert len(read_prose(SKILLS[1]).split()) <= 2970
+
+
+SECURITY_SENSITIVE_AREAS = (
+    "auth, input, paths, deserialisation, secrets, crypto, redirects, output encoding, command execution, "
+    "permissions, vendored or third-party code or dependencies, or a security rule in "
+)
+SECOND_REVIEWER_SPAWNS = {
+    SKILLS[0]: "CLAUDE.md, AGENTS.md or the spec), spawn a second `frantic:reviewer` in the same message at effort `high`, ",
+    SKILLS[1]: "AGENTS.md or the spec), also spawn a second `frantic_reviewer` at `high`, ",
+}
+
+
+def numbered_step(prose, number):
+    start = prose.index(f"\n{number}. ", prose.index("## 6. Integrate, freeze, review"))
+    following = re.search(r"\n(?:\d+\. |## )", prose[start + 1:])
+    return prose[start:start + 1 + following.start()]
+
+
+@pytest.mark.parametrize("relative_path", SKILLS)
+def test_security_sensitive_change_gets_a_second_security_only_reviewer(relative_path):
+    prose = read_prose(relative_path)
+    assert (
+        "   - For a security-sensitive change (" + SECURITY_SENSITIVE_AREAS + SECOND_REVIEWER_SPAWNS[relative_path]
+        + "its brief marked `Security only`, and mark the main brief `Security reviewer running`. "
+        "Other changes keep one reviewer."
+    ) in numbered_step(prose, 5)
+    assert "(both reports when two ran)" in numbered_step(prose, 6)
+    assert "only by the reviewer whose findings caused them" in numbered_step(prose, 8)
+
+
+@pytest.mark.parametrize("relative_path", ("agents/reviewer.md", "codex/agents/frantic_reviewer.toml"))
+def test_reviewer_has_security_only_mode_and_main_review_skip(relative_path):
+    prose = read_prose(relative_path)
+    security_only_checks = (
+        "`security-review` and the source-to-sink trace from check 2" if relative_path.endswith(".md") else "check 2"
+    )
+    assert (
+        f"A brief marked `Security only` runs {security_only_checks} whatever the change, then checks 3 and 7, "
+        "and nothing else. A brief marked `Security reviewer running` skips check 2, which the second reviewer owns. "
+        "A brief with neither mark runs every check."
+    ) in prose
+    if relative_path.endswith(".md"):
+        assert "If it reads another checkout, such as the shared one with an empty diff, review that range by hand and say so." in prose
+        assert "3. Confirm each review that ran covered" in prose
+
+
+def test_code_docs_describe_the_security_reviewer():
+    assert "A security-sensitive change gets a second reviewer, run at the same time, that checks security only" in read_prose("docs/code.md")
 
 
 @pytest.mark.parametrize(("relative_path", "word_budget"), ((GENERIC_SKILLS[0], 1165), (GENERIC_SKILLS[1], 1116)))

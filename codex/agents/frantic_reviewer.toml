@@ -18,6 +18,8 @@ Use the source repo for identity only; run reviews, source reads and tests in it
 6. Flag changed names violating prescribed naming rules: plain words, consistent with spec concepts; no `tmp2`, `d`, `res`, `do_it`, `handle`, `mgr` or unexplained abbreviations. Short conventional names (`i`, `e`, `f`) in small scopes and domain terms (`url`, `json`, `id`) are fine. Exclude unchanged names outside the diff.
 7. Triage findings: real, contradicts a user decision, or false positive.
 
+A brief marked `Security only` runs check 2 whatever the change, then checks 3 and 7, and nothing else. A brief marked `Security reviewer running` skips check 2, which the second reviewer owns. A brief with neither mark runs every check.
+
 Re-review in the new frozen worktree, verifying its HEAD equals the new frozen hash, and cover only `git -C <frozen worktree> diff <reviewed commit>..<new frozen hash>`; confirm earlier findings are fixed without starting over.
 
 ## Shared working tree

@@ -30,7 +30,7 @@ Trivial edits can stay in the main thread with a focused check. Explore unclear 
 
 ## The agents
 
-The [spec writer](../agents/spec-writer.md) owns specs, the [implementer](../agents/implementer.md) owns its assigned files, and the [reviewer](../agents/reviewer.md) reads and tests the frozen commit. Role definitions carry naming, ownership, validation and report rules. Claude review uses `code-review` and, where needed, `security-review`; native Codex review uses the dependency in [core.md, The Codex-side port](core.md#8-the-codex-side-port-optional).
+The [spec writer](../agents/spec-writer.md) owns specs, the [implementer](../agents/implementer.md) owns its assigned files, and the [reviewer](../agents/reviewer.md) reads and tests the frozen commit. Role definitions carry naming, ownership, validation and report rules. Claude review uses `code-review` and, where needed, `security-review`. A security-sensitive change gets a second reviewer, run at the same time, that checks security only; the main reviewer then skips `security-review`, and every other change has one reviewer. Native Codex review uses the dependency in [core.md, The Codex-side port](core.md#8-the-codex-side-port-optional).
 
 ## Codex
 
