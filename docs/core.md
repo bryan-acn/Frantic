@@ -44,7 +44,7 @@ The earlier installation checks recorded per-call effort and the one-command plu
 
 ## Install by hand
 
-[install.md](install.md) is the install and upgrade guide: numbered steps, in sh and PowerShell, that your Claude or Codex session can read and follow for you. It detects what is installed, backs up everything it will touch, saves and merges your learnings, asks before deleting old folders or editing `~/.claude/CLAUDE.md`, and verifies the result. It never touches `~/.claude/projects/` or `~/.codex/frantic/`. The summary below says what each step installs.
+[install.md](install.md) is the install and upgrade guide: numbered steps, in sh and PowerShell, that your Claude or Codex session can read and follow for you. It detects what is installed, backs up everything it will touch, saves and merges your learnings, asks before deleting old folders or editing `~/.claude/CLAUDE.md`, and verifies the result. It never touches `~/.claude/projects/` or `~/.codex/frantic/`.
 
 Sections 1-3 below install the Claude kit; 4-6 add optional project conventions for the code skill; 7 verifies it. Section 8 installs the separate Codex port. These numbers are not install.md's step numbers. `~` means your home folder (`$HOME` in PowerShell).
 

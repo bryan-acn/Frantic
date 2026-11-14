@@ -24,7 +24,7 @@ License: TBD.
 ## When to skip it
 
 - Trivial edits, such as a typo or one doc line. Make them in the main thread with a focused check. Small code tasks that still need a helper get a light path ([docs/code.md](docs/code.md#when-its-worth-it)); small non-code tasks go to one generic helper.
-- Unclear goals. Explore first; a vague request comes back as a question rather than a guess anyway.
+- Unclear goals. Explore first; a vague request comes back as a question anyway.
 - Tight token budgets. It costs more tokens than a single thread.
 - Code outside git. The code skill needs a git repo and a feature branch for its baseline and review. The generic skill works in any folder.
 
