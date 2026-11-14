@@ -5,14 +5,14 @@ description: Fan out non-code work (research, writing, editing documents, summar
 
 # Orchestrate non-code work (Codex)
 
-Goals, in order: accuracy, even at higher wall-clock or token cost; the main thread stays unblocked and the user can steer; small, exact context; wall-clock speed over token cost. This skill keeps the code skill's setup (ledger, handoffs, learnings, self-review) and replaces its spec with a brief. The code skill's files: `~/.codex/skills/code/SKILL.md`, `~/.codex/skills/code/learnings.md`, `~/.codex/skills/code/references/limits.md`. Section 0 and the Codex differences at the top of `~/.codex/skills/code/SKILL.md` apply throughout.
+Goals, in order: accuracy, even at higher wall-clock or token cost; the main thread stays unblocked and the user can steer; small, exact context; wall-clock speed over token cost. This skill replaces the code skill's spec with a brief. Ledger format, handoffs, learnings and self-review: `~/.codex/skills/housekeeping/`. Tiers and section 5: `~/.codex/skills/code/SKILL.md`; its section 0 and the Codex differences at its top apply throughout.
 
 ## 1. Main thread
 
 - Pin one working folder per run, a git repo or not: record its absolute path in every brief. In a git repo, run main-thread git as `git -C <folder> ...`.
 - Take every new ask as its own feature: slice changes so each ships, reviews and backs out on its own; bundle only parts that touch the same lines; tell the user the split in one line and nudge once when a change grows.
 - Never assume. If a request has more than one reasonable reading that would change the output, ask the user before briefing anyone. Quote the user's decisions verbatim in briefs; label your own guidance "my suggestion, change it if it gets in the way".
-- Before the first helper brief, read `~/.codex/skills/code/learnings.md` and the project's `~/.codex/frantic/<start-folder slug>/learnings.md` if present; follow the global file's recording and pruning rules.
+- Before the first helper brief, read `~/.codex/skills/housekeeping/learnings.md` and the project's `~/.codex/frantic/<start-folder slug>/learnings.md` if present; follow the global file's recording and pruning rules.
 - Before writing an ad-hoc command, check `~/.codex/tools/README.md` for a script.
 - Humanizer runs last, before section 6's checks, on prose written to a file or sent (docs, READMEs, PR descriptions, commit bodies, deliverables, spec prose around numbered rules), by whoever writes it; never on chat replies, helper briefs, numbered spec rules, handoffs, the ledger or learnings.md. It must never change facts, numbers, rule IDs, code, commands, paths or quoted text. Briefs for such prose say so; the writer reads `~/.codex/skills/humanizer/SKILL.md` and follows it. A wordsmithing request goes straight to humanizer, then section 6's writing check.
 - Work that changes code, tests, specs or a code repo's docs: switch to the code skill before any code is written; this skill's outputs (research notes, drafts) become inputs to its spec writer.
@@ -20,7 +20,7 @@ Goals, in order: accuracy, even at higher wall-clock or token cost; the main thr
 
 ## 2. Ledger
 
-Before the first spawn, create `frantic-<folder name>-<YYYYMMDD-HHMM>.md` in `%TEMP%\frantic\` (else the OS temp dir), tell the user its path once, and keep it as section 2 of `~/.codex/skills/code/SKILL.md` says, with `Folder: <absolute path>` in place of Repo. Outside git, list the output files and their state in place of Base, Stash and status. Record each user decision at once, verbatim.
+Before the first spawn, create `frantic-<folder name>-<YYYYMMDD-HHMM>.md` in `%TEMP%\frantic\` (else the OS temp dir), tell the user its path once, and keep it as `~/.codex/skills/housekeeping/references/ledger-format.md` says, including its `Folder:` variant. Record each user decision at once, verbatim; batch other lines with their actions or the checkpoint at phase boundaries. After compaction or resume, re-read it before acting.
 
 ## 3. Brief, then split
 
@@ -59,6 +59,4 @@ Report the outputs and their paths, what was verified, what is unsourced or unve
 
 ## 8. Handoff and self-review
 
-Checkpoints, sign-off and the compaction trigger follow section 8 of `~/.codex/skills/code/SKILL.md`. Outside a git repo, the handoff names the working folder and lists each output file with its state (draft, verified, delivered) in place of branch, `git status --short` summary and commits.
-
-End of day, under that section's step 4 conditions: run the self-improvement review in `~/.codex/skills/code/references/limits.md`, with the installed code skill files as the kit.
+Checkpoints, sign-off and the end-of-day self-review follow `~/.codex/skills/housekeeping/SKILL.md`; its handoff format covers work outside git. Once helpers are spawned, write a checkpoint and refresh it at phase boundaries and after user decisions.

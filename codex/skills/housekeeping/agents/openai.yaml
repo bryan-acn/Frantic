@@ -1,0 +1,4 @@
+interface:
+  display_name: "Frantic housekeeping"
+  short_description: "Checkpoints, sign-off handoffs and learnings"
+  default_prompt: "Use $housekeeping to write a checkpoint handoff now."

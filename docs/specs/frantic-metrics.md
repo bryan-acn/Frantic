@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`tools/frantic_metrics.py` prints one day's token metrics for a Claude Code project folder, so the end-of-day self-improvement review (`skills/code/self-review.md`) can see where a day's tokens went without reading any transcript. Its output goes into the digest that is sent to a Codex critic, so it must hold numbers and fixed labels only, never content.
+`tools/frantic_metrics.py` prints one day's token metrics for a Claude Code project folder, so the end-of-day self-improvement review (`skills/housekeeping/self-review.md`) can see where a day's tokens went without reading any transcript. Its output goes into the digest that is sent to a Codex critic, so it must hold numbers and fixed labels only, never content.
 
 This spec was backfilled on 2026-11-05 for the behaviour the Codex, wall-clock, rework and nested-helper changes touch and what they directly depend on. The rest of the script is listed under Open questions as not yet specified.
 
@@ -43,7 +43,7 @@ Terms used below:
 
 ## Interfaces
 
-- CLI: `python -I tools/frantic_metrics.py <project folder> [--date YYYY-MM-DD] [--codex-home <folder>]`, run by the digest step of `skills/code/self-review.md`.
+- CLI: `python -I tools/frantic_metrics.py <project folder> [--date YYYY-MM-DD] [--codex-home <folder>]`, run by the digest step of `skills/housekeeping/self-review.md`.
 - Input: the Claude Code project folder `~/.claude/projects/<project slug>/` (METRICS-2), and every `<codex home>/sessions/**/*.jsonl`, whatever its date folder (METRICS-12). Tests pass `--codex-home` pointing at a fixture folder so they never read the real `~/.codex`.
 - Codex record fields read (observed in codex-cli 0.164.0-alpha files on 2026-11-05; every entry had a top-level `timestamp`): `session_meta.payload.id`, `.timestamp`, `.parent_thread_id`, `.session_id`, `.thread_source` (`user`, `subagent` or `guardian_review` observed), `.source` (the string `exec` or `vscode` for top-level sessions, an object for sub-threads); `token_usage_record.timestamp`, `.payload.session_id`, `.payload.thread_id`, `.payload.response_id`, `.payload.usage.{input_tokens, cached_input_tokens, cache_write_input_tokens, output_tokens}`; `event_msg` entries whose `payload.type` is `task_started`, `task_complete` or `turn_aborted`, with `payload.turn_id`.
 - Transcripts of other projects: every `*.jsonl` file, including helper transcripts in `<name>/subagents/`, in every project folder of the Claude projects folder, read only for their `"thread_id"` pairs (METRICS-17).

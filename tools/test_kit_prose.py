@@ -12,6 +12,14 @@ IMPLEMENTERS = ("agents/implementer.md", "codex/agents/frantic_implementer.toml"
 DENIAL_GUIDES = (*SKILLS, "skills/code/reference.md", "docs/code.md")
 STARTUP_RULES = ("hooks/session-start.md", "templates/CLAUDE.md.snippet")
 GENERIC_SKILLS = ("skills/generic/SKILL.md", "codex/skills/generic/SKILL.md")
+HOUSEKEEPING_SKILLS = ("skills/housekeeping/SKILL.md", "codex/skills/housekeeping/SKILL.md")
+HANDOFF_FORMATS = ("skills/housekeeping/handoff-format.md", "codex/skills/housekeeping/references/handoff-format.md")
+SELF_REVIEWS = ("skills/housekeeping/self-review.md", "codex/skills/housekeeping/references/self-review.md")
+WORKFLOW_SKILLS = (*SKILLS, *GENERIC_SKILLS)
+BLANKET_ANSWER_RULE = (
+    "- If a blanket answer covers items with differing recommendations, confirm its meaning in one line "
+    "before acting against a recommendation."
+)
 TOOLS_DIR = REPO_ROOT / "tools"
 FEATURE_SLICING_RULE = (
     "Take every new ask as its own feature: slice changes so each ships, reviews and backs out on its own; "
@@ -68,18 +76,24 @@ def test_exec_denial_checks_assignment_before_capability(relative_path):
 
 
 @pytest.mark.parametrize("relative_path", SKILLS)
+def test_workflow_skills_use_start_folder_project_folder(relative_path):
+    prose = read_prose(relative_path)
+    assert "start-folder project folder" in prose
+    assert "<start-folder slug>/learnings.md" in prose
+    assert "regardless of the session's start folder" not in prose
+
+
+@pytest.mark.parametrize("relative_path", HANDOFF_FORMATS)
 def test_handoff_uses_start_folder_with_repo_copy(relative_path):
     prose = read_prose(relative_path)
     assert "<start-folder slug>/handoff.md" in prose
     assert "If the pinned repo differs, also copy the handoff" in prose
     assert "<repo slug>/handoff.md" in prose
     assert "pinned repo's absolute path, branch" in prose
-    assert "start-folder project folder" in prose
-    assert "<start-folder slug>/learnings.md" in prose
     assert "regardless of the session's start folder" not in prose
 
 
-@pytest.mark.parametrize("relative_path", (*SKILLS, "docs/core.md"))
+@pytest.mark.parametrize("relative_path", (*HANDOFF_FORMATS, "docs/core.md"))
 def test_checkpoint_archives_old_twin_before_repo_change(relative_path):
     prose = read_prose(relative_path)
     assert "If the pinned repo changed since the previous checkpoint" in prose
@@ -113,7 +127,7 @@ def test_session_start_reads_its_own_handoff(relative_path):
     assert "read that repo's `handoff.md`" not in prose
 
 
-@pytest.mark.parametrize("relative_path", (*SKILLS, *STARTUP_RULES, "docs/core.md"))
+@pytest.mark.parametrize("relative_path", (*HANDOFF_FORMATS, *STARTUP_RULES, "docs/core.md"))
 def test_handoff_twins_record_reciprocal_paths_and_archive_together(relative_path):
     prose = read_prose(relative_path)
     assert "Twin: <other handoff's full path>" in prose
@@ -153,18 +167,15 @@ def test_code_map_writer_exception_covers_fast_and_light_paths(relative_path):
     assert "Rule changes still go to a writer and section 3's gate" in fill_step
 
 
-@pytest.mark.parametrize(
-    "relative_path",
-    ("skills/code/self-review.md", "codex/skills/code/references/limits.md"),
-)
+@pytest.mark.parametrize("relative_path", SELF_REVIEWS)
 def test_critic_uses_start_folder(relative_path):
     prose = read_prose(relative_path)
     assert "session's start-folder project folder" in prose
     assert "Use the pinned repo's project folder" not in prose
-    if relative_path == "skills/code/self-review.md":
+    if relative_path == SELF_REVIEWS[0]:
         assert "Pass this transcript folder to `frantic_metrics.py`" in prose
-        assert '<skill dir>/../../tools/frantic_metrics.py" "<project folder>"' in prose
-        assert not re.search(r"<skill dir>/frantic_metrics\.py", prose)
+        assert '<housekeeping dir>/../../tools/frantic_metrics.py" "<project folder>"' in prose
+        assert not re.search(r"<housekeeping dir>/frantic_metrics\.py", prose)
 
 
 @pytest.mark.parametrize("relative_path", SKILLS)
@@ -185,11 +196,11 @@ def test_cli_timeout_includes_reporting_margin(relative_path):
 
 
 def test_claude_skill_stays_within_word_budget():
-    assert len(read_prose(SKILLS[0]).split()) <= 3742
+    assert len(read_prose(SKILLS[0]).split()) <= 3150
 
 
 def test_critic_timeouts_include_reporting_margin():
-    prose = read_prose("skills/code/self-review.md")
+    prose = read_prose(SELF_REVIEWS[0])
     assert "30-minute budget" in prose
     assert "timeout 36m" in prose
     assert "Time budget: 15 minutes" in prose
@@ -198,10 +209,10 @@ def test_critic_timeouts_include_reporting_margin():
     assert "timeout 15m" not in prose
 
 
-@pytest.mark.parametrize("relative_path", SKILLS)
+@pytest.mark.parametrize("relative_path", HOUSEKEEPING_SKILLS)
 def test_checkpoints_exclude_clear_invitation(relative_path):
     prose = read_prose(relative_path)
-    handoff = prose.split("## 8. Handoff:", 1)[1]
+    handoff = prose.split("## Handoff:", 1)[1]
     triggers = handoff.split("1. ", 1)[0]
     assert "steps 2 and 3" in triggers
     assert "steps 2, 3 and 5" not in handoff
@@ -214,7 +225,7 @@ def test_compaction_hook_does_not_invite_clear():
     assert "/clear" not in read_prose("hooks/compaction-handoff.md")
 
 
-@pytest.mark.parametrize("relative_path", (*SKILLS, *STARTUP_RULES, "docs/core.md"))
+@pytest.mark.parametrize("relative_path", (SKILLS[1], *HANDOFF_FORMATS, *STARTUP_RULES, "docs/core.md"))
 def test_each_handoff_archive_avoids_collisions(relative_path):
     archive_lines = [
         line for line in read_prose(relative_path).splitlines()
@@ -242,7 +253,7 @@ def test_repeated_fixes_respect_ownership(relative_path):
     assert "grep/fix every instance" not in prose
 
 
-@pytest.mark.parametrize("relative_path", SKILLS)
+@pytest.mark.parametrize("relative_path", HANDOFF_FORMATS)
 def test_handoff_defers_to_ledger(relative_path):
     assert "the ledger wins where they differ" in read_prose(relative_path)
 
@@ -255,14 +266,14 @@ def test_checker_readmes_link_rules_without_fixed_ranges(relative_path):
 
 
 def test_self_review_requires_usable_codex_and_conditional_dashboard():
-    prose = read_prose("skills/code/self-review.md")
+    prose = read_prose(SELF_REVIEWS[0])
     assert "if none or missing, skip" in prose
     assert "ignoring a repo's opt-out" not in prose
     assert "the critic gets none of that repo's material" not in prose
     assert "only when the main-thread rules name a dashboard" in prose
 
 
-@pytest.mark.parametrize("relative_path", (SKILLS[1], "codex/skills/code/references/limits.md"))
+@pytest.mark.parametrize("relative_path", (SKILLS[1], SELF_REVIEWS[1]))
 def test_native_read_only_is_not_enforced_by_agent_file(relative_path):
     prose = read_prose(relative_path)
     assert "read-only is enforced only for a run using `-s read-only`; otherwise it is a brief instruction" in prose.lower()
@@ -283,7 +294,7 @@ def test_reviewer_effort_precedence_is_explicitly_assumed():
 
 
 def test_codex_skill_stays_within_word_budget():
-    assert len(read_prose(SKILLS[1]).split()) <= 3394
+    assert len(read_prose(SKILLS[1]).split()) <= 2916
 
 
 @pytest.mark.parametrize("relative_path", GENERIC_SKILLS)
@@ -301,6 +312,8 @@ def test_every_skill_takes_each_ask_as_its_own_feature(relative_path):
     (
         (GENERIC_SKILLS[0], "`frantic-${CLAUDE_SESSION_ID}.md`"),
         (GENERIC_SKILLS[1], "`frantic-<folder name>-<YYYYMMDD-HHMM>.md`"),
+        (SKILLS[0], "`frantic-${CLAUDE_SESSION_ID}.md`"),
+        (HOUSEKEEPING_SKILLS[0], "`frantic-${CLAUDE_SESSION_ID}.md`"),
     ),
 )
 def test_generic_ledger_keeps_frantic_prefix(relative_path, ledger_name):
@@ -348,15 +361,20 @@ def test_generic_codex_brief_has_no_definition_and_skips_git_check_outside_repos
 
 
 @pytest.mark.parametrize("relative_path", ("hooks/compaction-handoff.md", *STARTUP_RULES))
-def test_handoff_rules_name_generic_non_repo_variant(relative_path):
+def test_handoff_rules_route_to_housekeeping(relative_path):
     prose = read_prose(relative_path)
-    assert "when the ledger has a `Folder:` line (a generic run), the non-repo handoff variant" in prose
-    assert "section 8 of `frantic:generic` (plugin) or `generic` (installed by hand) also applies" in prose
+    assert "`frantic:housekeeping` (plugin) or `housekeeping` (installed by hand)" in prose
+    assert "section 8 of" not in prose
     assert "whichever skill the" not in prose
 
 
+@pytest.mark.parametrize("relative_path", HANDOFF_FORMATS)
+def test_handoff_formats_carry_the_non_repo_variant(relative_path):
+    assert "Outside a git repo, the handoff names the working folder" in read_prose(relative_path)
+
+
 def test_self_review_opt_out_check_covers_non_git_folders():
-    prose = read_prose("skills/code/self-review.md")
+    prose = read_prose(SELF_REVIEWS[0])
     assert (
         "For a generic run in a non-git folder (a ledger `Folder:` line), the Codex opt-out check reads "
         "that folder's CLAUDE.md and AGENTS.md exactly as it does a repo's."
@@ -381,8 +399,10 @@ def test_small_tasks_route_by_kind(relative_path):
 
 def test_startup_rules_share_handoff_and_small_task_lines():
     session_start, snippet = (read_prose(path).splitlines() for path in STARTUP_RULES)
-    for marker in ("small code tasks take", "the non-repo handoff variant"):
-        assert [line for line in session_start if marker in line] == [line for line in snippet if marker in line]
+    for marker in ("small code tasks take", "`frantic:housekeeping`", "If a blanket answer covers items"):
+        session_start_lines = [line for line in session_start if marker in line]
+        assert session_start_lines, marker
+        assert session_start_lines == [line for line in snippet if marker in line]
 
 MAIN_THREAD_GOALS = (
     "Goals, in order: accuracy, even at higher wall-clock or token cost; the main thread stays unblocked; "
@@ -397,7 +417,7 @@ def test_main_thread_goals_live_in_startup_rules_not_claude_skills():
         [line for line in read_prose(path).splitlines() if MAIN_THREAD_GOALS in line] for path in STARTUP_RULES
     ]
     assert goals_lines[0] == goals_lines[1] == ["- " + MAIN_THREAD_GOALS]
-    for relative_path in (SKILLS[0], GENERIC_SKILLS[0]):
+    for relative_path in (SKILLS[0], GENERIC_SKILLS[0], HOUSEKEEPING_SKILLS[0]):
         assert "Goals, in order" not in read_prose(relative_path), relative_path
 
 
@@ -415,8 +435,8 @@ def test_tools_readme_lists_every_script_and_only_existing_ones():
 @pytest.mark.parametrize(
     ("relative_path", "shipped_learnings"),
     (
-        ("skills/code/SKILL.md", "${CLAUDE_SKILL_DIR}/learnings.md"),
-        ("skills/generic/SKILL.md", "${CLAUDE_SKILL_DIR}/../code/learnings.md"),
+        ("skills/code/SKILL.md", "${CLAUDE_SKILL_DIR}/../housekeeping/learnings.md"),
+        ("skills/generic/SKILL.md", "${CLAUDE_SKILL_DIR}/../housekeeping/learnings.md"),
     ),
 )
 def test_claude_skills_keep_plugin_learnings_in_data_folder(relative_path, shipped_learnings):
@@ -433,14 +453,15 @@ def test_claude_skills_keep_plugin_learnings_in_data_folder(relative_path, shipp
 
 
 def test_self_review_uses_plugin_learnings_file():
-    prose = read_prose("skills/code/self-review.md")
+    prose = read_prose(SELF_REVIEWS[0])
     assert (
-        "`<learnings file>` is the global learnings file the loaded skill's SKILL.md names "
-        "(the plugin data folder's `learnings.md` for a plugin install, else `<skill dir>/learnings.md`)"
+        "`<learnings file>` is the global learnings file housekeeping's SKILL.md names "
+        "(the plugin data folder's `learnings.md` for a plugin install, else `<housekeeping dir>/learnings.md`)"
     ) in prose
     assert 'for f in "<learnings file>" "<project folder>/learnings.md"' in prose
     assert 'cat "<learnings file>"' in prose
-    assert '"<skill dir>/learnings.md"' not in prose
+    assert '"<housekeeping dir>/learnings.md"' not in prose
+    assert "<skill dir>" not in prose
     assert "learnings.md in your working folder" not in prose
 
 
@@ -526,15 +547,17 @@ def test_codex_generic_humanizes_before_verifier_and_routes_wordsmithing():
 
 def test_readme_and_docs_list_humanizer():
     readme = read_prose("README.md")
-    assert "It has four skills:" in readme
+    assert "It has five skills:" in readme
     assert "- **humanizer**, which rewrites AI-sounding prose without changing what it says." in readme
     assert "| [docs/humanizer.md](docs/humanizer.md) |" in readme
     assert "frantic/skills/task-list frantic/skills/humanizer ~/.claude/skills/" in readme
     core = read_prose("docs/core.md")
     assert "| Humanizer skill | [skills/humanizer/](../skills/humanizer/) |" in core
-    assert "The skills `code`, `generic`, `task-list` and `humanizer` go in `~/.claude/skills/`" in core
-    assert "The skills `code`, `generic` and `humanizer` go in `~/.codex/skills/`" in core
-    assert "Remove the four installed Claude skill folders (`code`, `generic`, `task-list`, `humanizer`)" in core
+    assert "The skills `code`, `generic`, `housekeeping`, `task-list` and `humanizer` go in `~/.claude/skills/`" in core
+    assert "The skills `code`, `generic`, `housekeeping` and `humanizer` go in `~/.codex/skills/`" in core
+    assert (
+        "Remove the five installed Claude skill folders (`code`, `generic`, `housekeeping`, `task-list`, `humanizer`)"
+    ) in core
     assert "`~/.codex/skills/humanizer/`" in core
     humanizer_doc = read_prose("docs/humanizer.md")
     for required in (
@@ -553,19 +576,165 @@ def test_readme_and_docs_list_humanizer():
 def test_install_copies_humanizer_in_both_shells():
     install = read_prose("docs/install.md")
     for install_line in (
-        "cp -R frantic/skills/code frantic/skills/generic frantic/skills/task-list frantic/skills/humanizer ~/.claude/skills/",
-        "cp -R frantic/codex/skills/code frantic/codex/skills/generic frantic/codex/skills/humanizer ~/.codex/skills/",
-        'Copy-Item -Recurse frantic\\skills\\code, frantic\\skills\\generic, frantic\\skills\\task-list, frantic\\skills\\humanizer "$HOME\\.claude\\skills\\"',
-        'Copy-Item -Recurse frantic\\codex\\skills\\code, frantic\\codex\\skills\\generic, frantic\\codex\\skills\\humanizer "$HOME\\.codex\\skills\\"',
-        "rm -rf ~/.claude/skills/frantic ~/.claude/skills/code ~/.claude/skills/generic ~/.claude/skills/task-list ~/.claude/skills/humanizer",
-        "rm -rf ~/.codex/skills/frantic ~/.codex/skills/code ~/.codex/skills/generic ~/.codex/skills/humanizer",
-        'foreach ($d in "frantic", "code", "generic", "task-list", "humanizer") { if (Test-Path "$HOME\\.claude\\skills\\$d") { Remove-Item',
-        'foreach ($d in "frantic", "code", "generic", "humanizer") { if (Test-Path "$HOME\\.codex\\skills\\$d") { Remove-Item',
-        "for d in frantic code generic task-list humanizer; do [ -d ~/.claude/skills/$d ] && cp -R",
-        "for d in frantic code generic humanizer; do [ -d ~/.codex/skills/$d ] && cp -R",
-        'foreach ($d in "frantic", "code", "generic", "task-list", "humanizer") { if (Test-Path "$HOME\\.claude\\skills\\$d") { Copy-Item',
-        'foreach ($d in "frantic", "code", "generic", "humanizer") { if (Test-Path "$HOME\\.codex\\skills\\$d") { Copy-Item',
+        "cp -R frantic/skills/code frantic/skills/generic frantic/skills/housekeeping frantic/skills/task-list frantic/skills/humanizer ~/.claude/skills/",
+        "cp -R frantic/codex/skills/code frantic/codex/skills/generic frantic/codex/skills/housekeeping frantic/codex/skills/humanizer ~/.codex/skills/",
+        'Copy-Item -Recurse frantic\\skills\\code, frantic\\skills\\generic, frantic\\skills\\housekeeping, frantic\\skills\\task-list, frantic\\skills\\humanizer "$HOME\\.claude\\skills\\"',
+        'Copy-Item -Recurse frantic\\codex\\skills\\code, frantic\\codex\\skills\\generic, frantic\\codex\\skills\\housekeeping, frantic\\codex\\skills\\humanizer "$HOME\\.codex\\skills\\"',
+        "rm -rf ~/.claude/skills/frantic ~/.claude/skills/code ~/.claude/skills/generic ~/.claude/skills/housekeeping ~/.claude/skills/task-list ~/.claude/skills/humanizer",
+        "rm -rf ~/.codex/skills/frantic ~/.codex/skills/code ~/.codex/skills/generic ~/.codex/skills/housekeeping ~/.codex/skills/humanizer",
+        'foreach ($d in "frantic", "code", "generic", "housekeeping", "task-list", "humanizer") { if (Test-Path "$HOME\\.claude\\skills\\$d") { Remove-Item',
+        'foreach ($d in "frantic", "code", "generic", "housekeeping", "humanizer") { if (Test-Path "$HOME\\.codex\\skills\\$d") { Remove-Item',
+        "for d in frantic code generic housekeeping task-list humanizer; do [ -d ~/.claude/skills/$d ] && cp -R",
+        "for d in frantic code generic housekeeping humanizer; do [ -d ~/.codex/skills/$d ] && cp -R",
+        'foreach ($d in "frantic", "code", "generic", "housekeeping", "task-list", "humanizer") { if (Test-Path "$HOME\\.claude\\skills\\$d") { Copy-Item',
+        'foreach ($d in "frantic", "code", "generic", "housekeeping", "humanizer") { if (Test-Path "$HOME\\.codex\\skills\\$d") { Copy-Item',
     ):
         assert install.count(install_line) == 1, install_line
     assert install.count('echo "Humanizer matches the clone"') == 2
     assert install.count('{ "Humanizer matches the clone" }') == 2
+
+
+def frontmatter(relative_path):
+    prose = read_prose(relative_path)
+    assert prose.startswith("---\n"), relative_path
+    return prose.split("---\n", 2)[1]
+
+
+def description(relative_path):
+    description_line = next(
+        line for line in frontmatter(relative_path).splitlines() if line.startswith("description: ")
+    )
+    value = description_line[len("description: "):]
+    if value.startswith('"') and value.endswith('"'):
+        value = value[1:-1]
+    return value
+
+
+def section(prose, number):
+    start = prose.index(f"\n## {number}.")
+    following = prose.find("\n## ", start + 1)
+    return prose[start:] if following < 0 else prose[start:following]
+
+
+HOUSEKEEPING_DIR_PATH = re.compile(r"(?:<housekeeping dir>|\$\{CLAUDE_SKILL_DIR\}/\.\./housekeeping)/([^`\"\s)]+)")
+CODEX_HOUSEKEEPING_PATH = re.compile(r"~/\.codex/skills/housekeeping/([^`\"\s)]*)")
+RELATIVE_REFERENCES_PATH = re.compile(r"(?<![/\w.~])references/([^`\"\s)]+)")
+AGENT_ROLES = ("spec-writer", "implementer", "reviewer")
+
+
+def test_housekeeping_paths_resolve():
+    for relative_path in HOUSEKEEPING_SKILLS:
+        assert (REPO_ROOT / relative_path).is_file(), relative_path
+    claude_housekeeping = REPO_ROOT / "skills" / "housekeeping"
+    for skill_file in sorted((REPO_ROOT / "skills").rglob("*.md")):
+        for referenced in HOUSEKEEPING_DIR_PATH.findall(skill_file.read_text(encoding="utf-8")):
+            referenced = referenced.rstrip(".,;:")
+            for expanded in ([referenced.replace("$f", role) for role in AGENT_ROLES] if "$f" in referenced else [referenced]):
+                assert (claude_housekeeping / expanded).exists(), f"{skill_file.name}: {expanded}"
+    for shared_path in (
+        "../../tools/frantic_metrics.py",
+        *(f"../../agents/{role}.md" for role in AGENT_ROLES),
+        "../code/SKILL.md",
+        "../code/reference.md",
+        "../generic/SKILL.md",
+    ):
+        assert (claude_housekeeping / shared_path).is_file(), shared_path
+    codex_housekeeping = REPO_ROOT / "codex" / "skills" / "housekeeping"
+    for codex_file in sorted((REPO_ROOT / "codex").rglob("*")):
+        if not codex_file.is_file() or codex_file.suffix not in (".md", ".toml", ".yaml"):
+            continue
+        prose = codex_file.read_text(encoding="utf-8")
+        for referenced in CODEX_HOUSEKEEPING_PATH.findall(prose):
+            assert (codex_housekeeping / referenced.rstrip(".,;:")).exists(), f"{codex_file.name}: {referenced}"
+        if codex_housekeeping in codex_file.parents:
+            for referenced in RELATIVE_REFERENCES_PATH.findall(prose):
+                assert (codex_housekeeping / "references" / referenced.rstrip(".,;:")).is_file(), f"{codex_file.name}: {referenced}"
+
+
+HOUSEKEEPING_SUPPORTING_FILES = (
+    "skills/housekeeping/ledger-format.md",
+    "skills/housekeeping/handoff-format.md",
+    "skills/housekeeping/learnings.md",
+    "skills/housekeeping/self-review.md",
+    "codex/skills/housekeeping/references/ledger-format.md",
+    "codex/skills/housekeeping/references/handoff-format.md",
+    "codex/skills/housekeeping/references/self-review.md",
+)
+
+
+def test_housekeeping_supporting_files_have_no_substitution():
+    found_files = {
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in (
+            *(REPO_ROOT / "skills" / "housekeeping").iterdir(),
+            *(REPO_ROOT / "codex" / "skills" / "housekeeping" / "references").iterdir(),
+        )
+        if path.is_file() and path.name != "SKILL.md"
+    }
+    for relative_path in sorted(found_files | set(HOUSEKEEPING_SUPPORTING_FILES)):
+        prose = read_prose(relative_path)
+        assert "${" not in prose, relative_path
+        assert "<skill dir>" not in prose, relative_path
+
+
+def test_housekeeping_owns_sign_off_trigger():
+    for relative_path in HOUSEKEEPING_SKILLS:
+        housekeeping_description = description(relative_path)
+        for trigger in ("off for the day", "signing off", "wrapping up", "checkpoint", "learning", "self-review"):
+            assert trigger in housekeeping_description, (relative_path, trigger)
+        assert "<" not in housekeeping_description and ">" not in housekeeping_description, relative_path
+        header = frontmatter(relative_path)
+        assert "disable-model-invocation: true" not in header, relative_path
+        assert "user-invocable: false" not in header, relative_path
+    assert len(description(HOUSEKEEPING_SKILLS[0])) < 1536
+    assert 'argument-hint: "[sign-off]"' in frontmatter(HOUSEKEEPING_SKILLS[0])
+    for relative_path in SKILLS:
+        assert "off for the day" not in description(relative_path), relative_path
+
+
+@pytest.mark.parametrize("relative_path", WORKFLOW_SKILLS)
+def test_always_on_rules_stay_in_loaded_text(relative_path):
+    prose = read_prose(relative_path)
+    ledger_section = section(prose, 2)
+    assert "After compaction or resume, re-read" in ledger_section
+    assert "user decision" in ledger_section
+    assert "verbatim" in ledger_section
+    if relative_path == SKILLS[1]:
+        assert "user decision immediately, verbatim" in ledger_section
+    assert "Once helpers are spawned" in section(prose, 8)
+
+
+def test_blanket_answer_rule_lives_only_in_main_thread_rules():
+    blanket_lines = [
+        [line for line in read_prose(path).splitlines() if line == BLANKET_ANSWER_RULE] for path in STARTUP_RULES
+    ]
+    assert blanket_lines[0] == blanket_lines[1] == [BLANKET_ANSWER_RULE]
+    for folder in ("skills/code", "skills/generic", "skills/housekeeping", "codex/skills/generic", "codex/skills/housekeeping"):
+        for path in sorted((REPO_ROOT / folder).rglob("*")):
+            if path.is_file() and path.suffix in (".md", ".yaml"):
+                assert "If a blanket answer covers items" not in path.read_text(encoding="utf-8"), path
+    codex_code = read_prose(SKILLS[1])
+    assert codex_code.count("If a blanket answer covers items") == 1
+    main_thread_rules = codex_code.split("\n## 0.", 1)[1].split("\n## 1.", 1)[0]
+    assert BLANKET_ANSWER_RULE in main_thread_rules
+
+
+@pytest.mark.parametrize(("relative_path", "word_budget"), ((HOUSEKEEPING_SKILLS[0], 529), (HOUSEKEEPING_SKILLS[1], 372)))
+def test_housekeeping_body_stays_a_routine(relative_path, word_budget):
+    assert len(read_prose(relative_path).split()) <= word_budget
+
+
+def test_session_start_rules_stay_within_word_budget():
+    assert len(read_prose(STARTUP_RULES[0]).split()) <= 810
+
+
+@pytest.mark.parametrize("relative_path", GENERIC_SKILLS)
+def test_generic_reads_learnings_and_self_review_from_housekeeping(relative_path):
+    prose = read_prose(relative_path)
+    for old_pointer in (
+        "../code/learnings.md",
+        "../code/self-review.md",
+        "~/.codex/skills/code/learnings.md",
+        "references/limits.md",
+    ):
+        assert old_pointer not in prose, old_pointer

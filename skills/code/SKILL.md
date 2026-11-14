@@ -1,6 +1,6 @@
 ---
 name: code
-description: Run a coding task: a spec writer, then parallel background helpers implementing it with readable names, one owner per file, a ledger and a frozen-tree review before handing back. Use for code, tests, specs or a code repo's docs: when the user asks to orchestrate, delegate or parallelise that work, when it has two or more parts touching separate files (e.g. backend route plus UI plus tests), and before spawning any helper that edits such files. Not for research or other writing (generic). Also use when the user says they're off for the day, signing off or wrapping up, to write the handoff file.
+description: Run a coding task: a spec writer, then parallel background helpers implementing it with readable names, one owner per file, a ledger and a frozen-tree review before handing back. Use for code, tests, specs or a code repo's docs: when the user asks to orchestrate, delegate or parallelise that work, when it has two or more parts touching separate files (e.g. backend route plus UI plus tests), and before spawning any helper that edits such files. Not for research or other writing (generic).
 ---
 
 # Orchestrate a coding task
@@ -9,6 +9,8 @@ Use this kit's agents, built-ins and skills, plus Codex CLI when available (sect
 
 The main-thread rules come from the plugin's SessionStart hook or, for a by-hand install, the CLAUDE.md snippet; they apply throughout.
 
+The ledger format, handoffs, learnings and self-review are in the housekeeping skill; `<housekeeping dir>` is `${CLAUDE_SKILL_DIR}/../housekeeping`.
+
 Helpers: `frantic:spec-writer`, `frantic:implementer` and `frantic:reviewer` (drop the `frantic:` prefix for agents copied into an agents folder by hand). Their definitions hold each role's fixed rules; briefs carry only the task-specific parts below.
 
 ## 1. Main thread
@@ -16,26 +18,20 @@ Helpers: `frantic:spec-writer`, `frantic:implementer` and `frantic:reviewer` (dr
 - Re-read the latest messages right before spawning editing helpers.
 - Take every new ask as its own feature: slice changes so each ships, reviews and backs out on its own; bundle only parts that touch the same lines; tell the user the split in one line and nudge once when a change grows.
 - After changing this kit mid-session, re-read changed sections and apply new rules at once.
-- Pin one repo per run: record its absolute path in every brief; run main-thread git as `git -C <repo> ...`. Handoffs, learnings and metrics use the session's start-folder project folder (section 8), with handoff twins when the pinned repo differs.
+- Pin one repo per run: record its absolute path in every brief; run main-thread git as `git -C <repo> ...`. Handoffs, learnings and metrics use the session's start-folder project folder (housekeeping), with handoff twins when the pinned repo differs.
 - Do checks needing one or two commands (grep, scan) yourself; never also delegate them.
-- If a blanket answer covers items with differing recommendations, confirm its meaning in one line before acting against a recommendation.
-- Between unrelated tasks, suggest `/clear` so old context doesn't crowd new work; write the handoff (section 8) first if anything is open.
+- Between unrelated tasks, suggest `/clear` so old context doesn't crowd new work; write a checkpoint (section 8) first if anything is open.
 - No code without a spec: neither the main thread nor any helper writes code for behaviour that no spec rule describes, except changes that don't alter behaviour (refactor, typo, test-only; section 3).
 - For this kit's prose-only changes, the user-approved proposal is the gate; no spec writer. Behaviour changes to its scripts remain spec-first.
-- Before the first helper brief of a session, read the global learnings file and, if it exists, the project's `~/.claude/projects/<start-folder slug>/learnings.md` (slug as in section 8). If `${CLAUDE_PLUGIN_DATA}` still starts with `$` (by-hand install), the global file is `${CLAUDE_SKILL_DIR}/learnings.md`; else it is `${CLAUDE_PLUGIN_DATA}/learnings.md`: if missing, create its folder and copy `${CLAUDE_SKILL_DIR}/learnings.md` there. Append global lessons there; its header says when to add, promote and delete entries.
+- Before the first helper brief of a session, read the global learnings file and, if it exists, the project's `~/.claude/projects/<start-folder slug>/learnings.md` (slug as in the main-thread rules). If `${CLAUDE_PLUGIN_DATA}` still starts with `$` (by-hand install), the global file is `${CLAUDE_SKILL_DIR}/../housekeeping/learnings.md`; else it is `${CLAUDE_PLUGIN_DATA}/learnings.md`: if missing, create its folder and copy `${CLAUDE_SKILL_DIR}/../housekeeping/learnings.md` there. Append global lessons there; its header says when to add, promote and delete entries.
 - Before writing an ad-hoc command, check `${CLAUDE_SKILL_DIR}/../../tools/README.md` for a script.
 - Humanizer (main-thread rules): prose in the change is humanized before the tree is frozen for review. Codex helpers read `${CLAUDE_SKILL_DIR}/../humanizer/SKILL.md` by absolute path.
 - Codex check, once per session before the first spawn, in the Bash tool: `command -v codex`, else the newest VS Code extension's binary, on Windows `"$(ls -d ~/.vscode/extensions/openai.chatgpt-* | sort -V | tail -1)/bin/windows-x86_64/codex.exe"` (resolve it each session, never from a saved path; other platforms not checked). Then `<codex> login status` must exit 0 with `Logged in` in its output; anything else means none. Record `Codex: <path>` or `Codex: none` in the ledger; `Codex: none (repo opts out)` when the repo's CLAUDE.md or AGENTS.md says not to use Codex (delegating sends repo contents to OpenAI). With none, Claude does all the work at section 4's Claude tiers.
 
 ## 2. Ledger file
 
-Before the first spawn, create `frantic-${CLAUDE_SESSION_ID}.md` in the session scratchpad (else the OS temp dir). One line per item:
-- `Repo: <absolute path>`; `Base: <full hash from git rev-parse HEAD>`; `git status --short`; `Stash: <hash>` if `git stash create` prints one; it keeps tracked pre-existing changes without changing the tree, index or stash list but omits untracked files, so list those explicitly. Never record `HEAD` as a hash. `/rewind` doesn't undo helper edits.
-- The `Codex:` line (section 1).
-- Ownership map: part, files, owner.
-- Helpers: part, owner (claude or codex), tier (plus model and effort only where they differ from the tier table), time budget, status (running, reported, consumed, failed, stopped), last report consumed; for Claude the agent ID; for Codex the shell task ID, report path and Codex session ID.
+Before the first spawn, create `frantic-${CLAUDE_SESSION_ID}.md` in the session scratchpad (else the OS temp dir), one line per item as `<housekeeping dir>/ledger-format.md` lists, plus:
 - Interrogation verdicts (section 6): question, rule ID or approved proposal, keep, change or gap.
-- User decisions and boundaries for this task, verbatim (e.g. "don't push", figures, chosen wording).
 
 Never spend a tool call on the ledger alone: append lines in the shell call of the action they record (e.g. `git status --short` after a report), or batch them with the checkpoint (section 8) at phase boundaries (helpers spawned, all parts integrated, review done). Exception: record a user decision at once, verbatim. After compaction or resume, re-read the ledger before acting and address helpers by its IDs. Propose durable decisions for the project's CLAUDE.md or AGENTS.md (helpers don't load auto memory or this chat).
 
@@ -120,24 +116,8 @@ Dispatch each step when inputs are ready, never behind unrelated results; tell t
 
 Report changes, files, spec rules, test/check summaries, findings and dispositions, and pending decisions. Stop leftover Claude helpers and monitors; Codex follows `reference.md`. Local freeze and review commits need no extra ask; push, PR and merge only when asked.
 
-## 8. Handoff: end of day and after compaction
+## 8. Handoff
 
-Triggers:
-- User sign-off (off for the day, signing off or wrapping up): steps 1 to 5.
-- Helpers are running: the primary safety net, including light tasks. Write steps 2 and 3 once spawned; refresh at section 2's phase boundaries and user decisions, with ledger updates.
-- Compaction hook during a run: steps 2 and 3 from ledger and summary; helpers keep running, recorded as such. Managed `allowManagedHooksOnly` skips user hooks, so this trigger may never fire; rely on the helpers-running checkpoint.
-
-1. Ask running Claude helpers for status under 50 words; for a Codex helper (it can't be messaged), read its progress file and check whether its shell still runs. Let nearly finished ones finish; TaskStop remaining Claude helpers after checking `git status --short` for partial edits in their files. For Codex runs, follow `reference.md`, Codex helpers. Run CLAUDE.md or AGENTS.md end-of-day steps only if the user asked (e.g. stopping a dev environment).
-2. If the pinned repo changed since the previous checkpoint, rename the old recorded twin, if present, to `handoff-<date>.md` (add `-2`, `-3`, etc. before `.md` if taken) before writing the new handoff. Write `~/.claude/projects/<start-folder slug>/handoff.md`; replace the old file, under ~60 lines, no secrets. Slug: start-folder path with non-alphanumeric characters replaced by `-`, where transcripts live. If the pinned repo differs, also copy the handoff to `~/.claude/projects/<repo slug>/handoff.md`. In both copies, record `Twin: <other handoff's full path>` on its own line; keep durable links to start-folder files. After reading at session start, rename both the handoff and its recorded twin, if present, to `handoff-<date>.md` (add `-2`, `-3`, etc. before `.md` if taken). Copy the ledger to `handoff-files/` beside the original first at every checkpoint/sign-off; link it for ownership, IDs and decisions (the ledger wins where they differ):
-   - Date, pinned repo's absolute path, branch, `git status --short` summary, unpushed commits, what is deployed or running.
-   - Done this session, one line each with commit hashes.
-   - In progress: part, partial edits, progress, and what a new helper needs beyond the ledger; old IDs may not resume.
-   - Next steps in order, each marked user or Claude.
-   - Decisions this session absent from CLAUDE.md, AGENTS.md and the ledger, verbatim; propose adding durable ones.
-   - Gotchas learned (e.g. a sign-in that only worked on retry).
-   - Copy other scratchpad artefacts worth keeping to the same `handoff-files/`; list their paths.
-3. Tell the user the handoff path. If main-thread rules name a pending-decisions file, put pending asks there and link it; otherwise list them in the handoff.
-4. End of day only, with at least two distinct incidents today (new learning, failed/redone helper, review needing fixes, user correction) and usable Codex: run `${CLAUDE_SKILL_DIR}/self-review.md`, including its live repo opt-out check.
-5. At end of day, after step 1, tell the user they can run /clear (only the user can); the main-thread rules read the handoff when the cleared session starts. If step 4 started the critic, say it runs in the background; no need to wait.
+Checkpoints and sign-off follow the housekeeping skill (`frantic:housekeeping` plugin, `housekeeping` by hand). Once helpers are spawned, including on the light path, write a checkpoint: it is the primary safety net. Refresh it at section 2's phase boundaries and after user decisions, batched with ledger updates. Invoke housekeeping once per session; after compaction, invoke it again only if its text is gone.
 
 Worktrees, scale-out, limits and Codex helpers: `${CLAUDE_SKILL_DIR}/reference.md`. Read it only when needed.
