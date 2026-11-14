@@ -362,7 +362,7 @@ echo "Lines naming frantic:generic: $(grep -c 'frantic:generic' ~/.claude/CLAUDE
 echo "Leftover placeholder or optional comment: $(grep -cE '<your watcher command>|<!-- Optional' ~/.claude/CLAUDE.md)"
 old_dashboard=$(grep -s 'Its watcher command is' "<backup>/claude/CLAUDE.md" | grep -vF '<your watcher command>')
 new_dashboard=$(grep 'Its watcher command is' ~/.claude/CLAUDE.md)
-if [ "$new_dashboard" != "$old_dashboard" ]; then echo "error: the dashboard bullet is not the old one unchanged; old: ${old_dashboard:-none}"
+if [ "$new_dashboard" != "$old_dashboard" ]; then echo "error: the dashboard bullet is not the old one unchanged; old: ${old_dashboard:-none}"; false
 elif [ -n "$new_dashboard" ]; then echo "Dashboard bullet kept unchanged: $new_dashboard"; else echo "No dashboard bullet"; fi
 grep -rnE 'skills/frantic|/frantic([^:/a-z_-]|$)' ~/.claude/skills/code ~/.claude/skills/generic ~/.claude/skills/housekeeping ~/.claude/skills/task-list \
   ~/.claude/agents/spec-writer.md ~/.claude/agents/implementer.md ~/.claude/agents/reviewer.md ~/.claude/tools ~/.claude/CLAUDE.md
