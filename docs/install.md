@@ -341,26 +341,29 @@ Claude:
 
 ```sh
 ls ~/.claude/skills ~/.claude/tools ~/.claude/agents/spec-writer.md ~/.claude/agents/implementer.md ~/.claude/agents/reviewer.md
-grep -rnE 'skills/frantic|/frantic([^:/a-z_-]|$)' ~/.claude/skills/code ~/.claude/skills/generic ~/.claude/skills/task-list \
-  ~/.claude/agents/spec-writer.md ~/.claude/agents/implementer.md ~/.claude/agents/reviewer.md ~/.claude/tools ~/.claude/CLAUDE.md
-case $? in 0) echo "Old frantic references found: show them to the user" ;; 1) echo "No old frantic references" ;; *) echo "grep failed: see the error above"; false ;; esac
 echo "Staying Responsive headings: $(grep -c '^## Staying Responsive' ~/.claude/CLAUDE.md)"
 echo "Lines naming frantic:generic: $(grep -c 'frantic:generic' ~/.claude/CLAUDE.md)"
 echo "Leftover placeholder or optional comment: $(grep -cE '<your watcher command>|<!-- Optional' ~/.claude/CLAUDE.md)"
 grep 'Its watcher command is' ~/.claude/CLAUDE.md || echo "No dashboard bullet"
+grep -rnE 'skills/frantic|/frantic([^:/a-z_-]|$)' ~/.claude/skills/code ~/.claude/skills/generic ~/.claude/skills/task-list \
+  ~/.claude/agents/spec-writer.md ~/.claude/agents/implementer.md ~/.claude/agents/reviewer.md ~/.claude/tools ~/.claude/CLAUDE.md
+case $? in 0) echo "Old frantic references found: show them to the user" ;; 1) echo "No old frantic references" ;; *) echo "error: grep failed: see the error above"; false ;; esac
 ```
 
 ```powershell
 Get-ChildItem "$HOME\.claude\skills", "$HOME\.claude\tools" | ForEach-Object FullName
 Get-ChildItem "$HOME\.claude\agents\spec-writer.md", "$HOME\.claude\agents\implementer.md", "$HOME\.claude\agents\reviewer.md" | ForEach-Object FullName
-$oldReferences = Get-ChildItem -Recurse -File "$HOME\.claude\skills\code", "$HOME\.claude\skills\generic", "$HOME\.claude\skills\task-list", "$HOME\.claude\agents", "$HOME\.claude\tools", "$HOME\.claude\CLAUDE.md" | Select-String -Pattern 'skills/frantic|/frantic([^:/a-z_-]|$)'
-if ($oldReferences) { $oldReferences; "Old frantic references found: show them to the user" } else { "No old frantic references" }
 $claudeMd = "$HOME\.claude\CLAUDE.md"
 "Staying Responsive headings: $(@(Select-String -Path $claudeMd -Pattern '^## Staying Responsive').Count)"
 "Lines naming frantic:generic: $(@(Select-String -Path $claudeMd -Pattern 'frantic:generic').Count)"
 "Leftover placeholder or optional comment: $(@(Select-String -Path $claudeMd -Pattern '<your watcher command>|<!-- Optional').Count)"
 $watcherLine = Select-String -Path $claudeMd -Pattern 'Its watcher command is'
 if ($watcherLine) { $watcherLine.Line } else { "No dashboard bullet" }
+$searchPaths = "$HOME\.claude\skills\code", "$HOME\.claude\skills\generic", "$HOME\.claude\skills\task-list", "$HOME\.claude\agents", "$HOME\.claude\tools", "$HOME\.claude\CLAUDE.md"
+$missingPaths = @($searchPaths | Where-Object { -not (Test-Path $_) })
+if ($missingPaths) { throw "error: not found: $($missingPaths -join ', ')" }
+$oldReferences = Get-ChildItem -Recurse -File $searchPaths -ErrorVariable searchErrors | Select-String -Pattern 'skills/frantic|/frantic([^:/a-z_-]|$)' -ErrorVariable +searchErrors
+if ($searchErrors) { throw "error: search failed: see the error above" } elseif ($oldReferences) { $oldReferences; "Old frantic references found: show them to the user" } else { "No old frantic references" }
 ```
 
 Codex:
@@ -368,13 +371,16 @@ Codex:
 ```sh
 ls ~/.codex/skills ~/.codex/tools ~/.codex/agents/frantic_*.toml
 grep -rnE 'skills/frantic|/frantic([^:/a-z_-]|$)' ~/.codex/skills/code ~/.codex/skills/generic ~/.codex/tools
-case $? in 0) echo "Old frantic references found: show them to the user" ;; 1) echo "No old frantic references" ;; *) echo "grep failed: see the error above"; false ;; esac
+case $? in 0) echo "Old frantic references found: show them to the user" ;; 1) echo "No old frantic references" ;; *) echo "error: grep failed: see the error above"; false ;; esac
 ```
 
 ```powershell
 Get-ChildItem "$HOME\.codex\skills", "$HOME\.codex\tools", "$HOME\.codex\agents\frantic_*.toml" | ForEach-Object FullName
-$oldReferences = Get-ChildItem -Recurse -File "$HOME\.codex\skills\code", "$HOME\.codex\skills\generic", "$HOME\.codex\tools" | Select-String -Pattern 'skills/frantic|/frantic([^:/a-z_-]|$)'
-if ($oldReferences) { $oldReferences; "Old frantic references found: show them to the user" } else { "No old frantic references" }
+$searchPaths = "$HOME\.codex\skills\code", "$HOME\.codex\skills\generic", "$HOME\.codex\tools"
+$missingPaths = @($searchPaths | Where-Object { -not (Test-Path $_) })
+if ($missingPaths) { throw "error: not found: $($missingPaths -join ', ')" }
+$oldReferences = Get-ChildItem -Recurse -File $searchPaths -ErrorVariable searchErrors | Select-String -Pattern 'skills/frantic|/frantic([^:/a-z_-]|$)' -ErrorVariable +searchErrors
+if ($searchErrors) { throw "error: search failed: see the error above" } elseif ($oldReferences) { $oldReferences; "Old frantic references found: show them to the user" } else { "No old frantic references" }
 ```
 
 Check:
@@ -394,6 +400,6 @@ Then tell the user:
 
 The plugin needs none of steps 2-8: its SessionStart hook supplies the main-thread rules and its skills use the plugin's own `tools/` folder. Update it with `claude plugin update frantic@frantic`, then start a new session or run `/reload-plugins`. The skills are then `/frantic:code`, `/frantic:generic` and `/frantic:task-list`. Still create the pending-decisions file as step 7 shows. Our managed settings block the plugin route; see [core.md](core.md#plugin-install-not-available-under-our-managed-settings).
 
-Keep only one install. If step 1 found both the plugin and by-hand copies, ask the user which to keep. To keep the by-hand copy, run `claude plugin disable frantic@frantic`. To keep the plugin, back up as in step 2, then, with the user's yes, delete the by-hand skill folders and agent files and remove the `## Staying Responsive` block from `~/.claude/CLAUDE.md`.
+Keep only one install. If step 1 found both the plugin and by-hand copies, ask the user which to keep. To keep the by-hand copy, run `claude plugin disable frantic@frantic`. To keep the plugin, back up as in step 2, then, with the user's yes, delete the by-hand skill folders and agent files and remove the `## Staying Responsive` block from `~/.claude/CLAUDE.md`. That deletes the by-hand `~/.claude/skills/code/learnings.md`, so tell the user its entries now exist only in the backup, at `<backup>/claude/skills/code/learnings.md`, and to keep that backup: plugin learnings do not survive updates yet (see below).
 
 Learnings under a plugin install currently live in the plugin's cached folder and do not survive updates. The code skill reads its global learnings from `${CLAUDE_SKILL_DIR}/learnings.md`. For a plugin, that is inside `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/` (here `~/.claude/plugins/cache/frantic/frantic/<version>/skills/code/learnings.md`). Claude Code's docs say not to write state there, and each update installs a new version folder. So before `claude plugin update`, copy that `learnings.md` to a safe place, and after the update merge it into the new version folder's `skills/code/learnings.md` with step 6's `merge-learnings.py`. A fix is planned. The documented place for plugin state that survives updates is `${CLAUDE_PLUGIN_DATA}` (`~/.claude/plugins/data/<id>/`), which is deleted on uninstall unless you pass `--keep-data`.

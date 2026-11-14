@@ -33,7 +33,7 @@ By-hand names are `/code`, `/generic`, `/task-list`, `spec-writer`, `implementer
 - Write access to your configuration folders. Copying the kit needs no admin, Python or Node.
 - For the code skill, a project CLAUDE.md or AGENTS.md with full-suite and single-file test commands, lint/format checks, invariants and security rules.
 - Python 3.9+ for the standard-library spec checker; pytest for its tests. The metrics script in `tools/` also needs Python 3.
-- Git Bash on Windows for the documented Codex CLI commands and Monitor. Optional CLI helpers need Codex signed in; the native port needs the review skill described in step 8.
+- Git Bash on Windows for the documented Codex CLI commands and Monitor. Optional CLI helpers need Codex signed in; the native port needs the review skill described in [The Codex-side port](#8-the-codex-side-port-optional).
 
 ### Claude Code features it relies on
 
@@ -45,7 +45,7 @@ The earlier installation checks recorded per-call effort and the one-command plu
 
 [install.md](install.md) is the install and upgrade guide: numbered steps, in sh and PowerShell, that your Claude or Codex session can read and follow for you. It detects what is installed, backs up everything it will touch, saves and merges your learnings, asks before deleting old folders or editing `~/.claude/CLAUDE.md`, and verifies the result. It never touches `~/.claude/projects/` or `~/.codex/frantic/`. The summary below says what each step installs.
 
-Steps 1-3 install the Claude kit; 4-6 add optional project conventions for the code skill; 7 verifies it. Step 8 installs the separate Codex port. `~` means your home folder (`$HOME` in PowerShell).
+Sections 1-3 below install the Claude kit; 4-6 add optional project conventions for the code skill; 7 verifies it. Section 8 installs the separate Codex port. These numbers are not install.md's step numbers. `~` means your home folder (`$HOME` in PowerShell).
 
 ### 1. The skills, agents and tools
 
@@ -53,7 +53,7 @@ The skills `code`, `generic` and `task-list` go in `~/.claude/skills/`, the thre
 
 For a shared project installation, copy those folders into `<repo>/.claude/skills/`, `<repo>/.claude/agents/` and `<repo>/.claude/tools/` instead and commit them. The tools folder must sit beside the skills folder, because the skills look for it at `../../tools/`.
 
-On update, pull this repo and rerun install.md. Copying skills and agents does not update CLAUDE.md, so the guide also replaces the user-level block in step 2.
+On update, pull this repo and rerun install.md. Copying skills and agents does not update CLAUDE.md, so install.md step 7 also replaces the user-level block.
 
 Upgrading from the old `frantic` skill: it is now `code`, and its metrics script moved to `tools/`. install.md carries your entries from `~/.claude/skills/frantic/learnings.md` into `~/.claude/skills/code/learnings.md` and, with your yes, deletes the old folder. Project handoffs and project learnings under `~/.claude/projects/` stay where they are.
 
@@ -157,7 +157,7 @@ Use the full HTTPS/SSH clone URL; GitHub also accepts `owner/repo`. Private clon
 
 Installation defaults to user scope; pass `--scope project` for project enablement. To share marketplace registration, run `claude plugin marketplace add <repo-url> --scope project` in the repo and commit its `.claude/settings.json`; teammates who trust the folder still install the plugin themselves.
 
-The plugin replaces install steps 1-2, including the compaction hook. Still create the pending-decisions file in step 3 and add the optional dashboard bullet to CLAUDE.md if used. Steps 4-6 remain the same. Avoid duplicate by-hand/plugin installations; disable the plugin with `claude plugin disable frantic@frantic` if keeping the by-hand copy.
+The plugin replaces sections 1-2 of [Install by hand](#install-by-hand), including the compaction hook. Still create the pending-decisions file as section 3 there says and add the optional dashboard bullet to CLAUDE.md if used. Sections 4-6 there remain the same. Avoid duplicate by-hand/plugin installations; disable the plugin with `claude plugin disable frantic@frantic` if keeping the by-hand copy.
 
 Start a new session or run `/reload-plugins`. Names are `/frantic:code`, `/frantic:generic`, `/frantic:task-list` and `frantic:spec-writer`, `frantic:implementer`, `frantic:reviewer`. Check `/` and `claude plugin details frantic`. Hooks need `cat`: the documented shell choices are `sh`, Git Bash, or PowerShell without Git Bash; verify the latter locally.
 
@@ -167,7 +167,7 @@ Further setup: [Create a marketplace](https://code.claude.com/docs/en/plugin-mar
 
 ## Sharing it
 
-Share the clone URL; colleagues follow [install.md](install.md). Private clones use their existing git sign-in. For updates, pull and repeat the relevant copy steps, including replacing the CLAUDE.md block in step 2. Project-level skills and agents can be committed, but each user still needs the user-level rules.
+Share the clone URL; colleagues follow [install.md](install.md). Private clones use their existing git sign-in. For updates, pull and repeat the relevant copy steps, including replacing the CLAUDE.md block (install.md step 7). Project-level skills and agents can be committed, but each user still needs the user-level rules.
 
 ## The ledger
 
@@ -177,7 +177,7 @@ After compaction or resume, the main thread re-reads the ledger before acting an
 
 ## Handoffs
 
-Handoffs are written at user sign-off, at checkpoints while helpers run (the primary safety net, including light tasks) and after automatic compaction during a run, through the plugin's hook or the optional hook in step 2. Each lists the pinned repo, branch and state, work done and in progress, next steps, decisions and gotchas; the copied ledger wins where they differ. A generic run outside git names the working folder and lists each output file with its state (draft, verified, delivered) in place of branch, status and commits.
+Handoffs are written at user sign-off, at checkpoints while helpers run (the primary safety net, including light tasks) and after automatic compaction during a run, through the plugin's hook or the optional hook in [The user-level rules](#2-the-user-level-rules). Each lists the pinned repo, branch and state, work done and in progress, next steps, decisions and gotchas; the copied ledger wins where they differ. A generic run outside git names the working folder and lists each output file with its state (draft, verified, delivered) in place of branch, status and commits.
 
 Handoffs and learnings use the session's start-folder project folder. If the pinned repo changed since the previous checkpoint, rename the old recorded twin, if present, to `handoff-<date>.md` (add `-2`, `-3`, etc. before `.md` if taken) before writing the new handoff. When the pinned repo differs, also copy the handoff into the repo's project folder. In both copies, record `Twin: <other handoff's full path>` on its own line. At session start, read the local handoff and check state with `git -C <pinned repo> status --short` and `git -C <pinned repo> branch --show-current`, using the repo path the handoff names, or the start folder if none. Then rename both the handoff and its recorded twin, if present, to `handoff-<date>.md` (add `-2`, `-3`, etc. before `.md` if taken) so neither remains live. The Codex port follows the same procedure under `~/.codex/frantic/`.
 
@@ -207,7 +207,7 @@ The date defaults to local today; Codex home defaults to `~/.codex`. Claude stag
 
 ## The CLAUDE.md snippet
 
-The [snippet](../templates/CLAUDE.md.snippet) supplies always-on main-thread rules. [hooks/session-start.md](../hooks/session-start.md) is its plugin equivalent; keep both aligned when customising. The hook permits a CLAUDE.md override for the pending-decisions path; the snippet also has the optional dashboard line. Update installed blocks using [step 2](#2-the-user-level-rules).
+The [snippet](../templates/CLAUDE.md.snippet) supplies always-on main-thread rules. [hooks/session-start.md](../hooks/session-start.md) is its plugin equivalent; keep both aligned when customising. The hook permits a CLAUDE.md override for the pending-decisions path; the snippet also has the optional dashboard line. Update installed blocks using [The user-level rules](#2-the-user-level-rules).
 
 ## Customising
 

@@ -29,7 +29,7 @@ Trivial edits can stay in the main thread with a focused check. Explore unclear 
 
 ## The agents
 
-The [spec writer](../agents/spec-writer.md) owns specs, the [implementer](../agents/implementer.md) owns its assigned files, and the [reviewer](../agents/reviewer.md) reads and tests the frozen commit. Role definitions carry naming, ownership, validation and report rules. Claude review uses `code-review` and, where needed, `security-review`; native Codex review uses the dependency in [install step 8](core.md#8-the-codex-side-port-optional).
+The [spec writer](../agents/spec-writer.md) owns specs, the [implementer](../agents/implementer.md) owns its assigned files, and the [reviewer](../agents/reviewer.md) reads and tests the frozen commit. Role definitions carry naming, ownership, validation and report rules. Claude review uses `code-review` and, where needed, `security-review`; native Codex review uses the dependency in [core.md, The Codex-side port](core.md#8-the-codex-side-port-optional).
 
 ## Codex
 
@@ -39,7 +39,7 @@ With Claude leading, the skill checks once per session for `codex` on PATH, then
 
 Claude keeps specification, approval, coordination, integration, review and final validation. Parts touching project security rules or invariants, protected paths, files outside the repo, or Claude-only tools stay with Claude. Delegation sends repo contents to OpenAI under your Codex sign-in.
 
-For Codex as the main thread, follow [install step 8](core.md#8-the-codex-side-port-optional). Its native helpers inherit sandbox and approval settings. Its turn stays open while results are pending; follow-up messages steer the work. See the [port's runtime differences](../codex/skills/code/SKILL.md).
+For Codex as the main thread, follow [core.md, The Codex-side port](core.md#8-the-codex-side-port-optional). Its native helpers inherit sandbox and approval settings. Its turn stays open while results are pending; follow-up messages steer the work. See the [port's runtime differences](../codex/skills/code/SKILL.md).
 
 ### Model tiers
 

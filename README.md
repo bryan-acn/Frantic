@@ -68,11 +68,11 @@ cp frantic/agents/*.md ~/.claude/agents/
 find frantic/tools -maxdepth 1 -type f ! -name 'test_*.py' -exec cp {} ~/.claude/tools/ \;
 ```
 
-Then append [templates/CLAUDE.md.snippet](templates/CLAUDE.md.snippet) to `~/.claude/CLAUDE.md`. The skills are `/code`, `/generic` and `/task-list`.
+Then append [templates/CLAUDE.md.snippet](templates/CLAUDE.md.snippet) to `~/.claude/CLAUDE.md`; with no dashboard, delete its `<!-- Optional` comment line and its `<your watcher command>` bullet. The skills are `/code`, `/generic` and `/task-list`.
 
 Either way, create `~/.claude/pending-decisions.md` containing `# Pending decisions`, then start a new session.
 
-Upgrading from the old `frantic` skill: follow [docs/install.md](docs/install.md). It moves your entries from `~/.claude/skills/frantic/learnings.md` into `~/.claude/skills/code/learnings.md`, removes the old folder and replaces the Frantic block in `~/.claude/CLAUDE.md`, for Claude and Codex.
+Upgrading from the old `frantic` skill: follow [docs/install.md](docs/install.md). It moves your entries from `~/.claude/skills/frantic/learnings.md` into `~/.claude/skills/code/learnings.md`, removes the old folder and replaces the Frantic block in `~/.claude/CLAUDE.md`. It covers the Codex port too, which has no CLAUDE.md block: for Codex it updates only the skill folders, agents, tools and learnings.
 
 ## Documentation
 
