@@ -185,7 +185,7 @@ def test_cli_timeout_includes_reporting_margin(relative_path):
 
 
 def test_claude_skill_stays_within_word_budget():
-    assert len(read_prose(SKILLS[0]).split()) <= 3776
+    assert len(read_prose(SKILLS[0]).split()) <= 3742
 
 
 def test_critic_timeouts_include_reporting_margin():
@@ -463,43 +463,64 @@ def humanizer_rule_line(relative_path):
     return rule_lines[0]
 
 
-@pytest.mark.parametrize("relative_path", (SKILLS[0], GENERIC_SKILLS[0]))
-def test_claude_skills_name_humanizer_scope_and_exclusions(relative_path):
-    rule_line = humanizer_rule_line(relative_path)
-    assert rule_line.startswith("- Humanizer runs last")
-    for scope_item in ("prose written to a file or sent", "docs", "PR descriptions", "commit bodies"):
-        assert scope_item in rule_line, scope_item
-    exclusions = rule_line.split("never", 1)[1]
-    for excluded_item in ("chat", "briefs", "numbered spec rules"):
+HUMANIZER_NEVER_CHANGES = "must never change facts, numbers, rule IDs, code, commands, paths or quoted text"
+HUMANIZER_EXCLUSIONS = ("chat replies", "helper briefs", "numbered spec rules", "handoffs", "the ledger", "learnings.md")
+CODEX_HELPER_HUMANIZER_PATH = "Codex helpers read `${CLAUDE_SKILL_DIR}/../humanizer/SKILL.md` by absolute path."
+CLAUDE_SKILL_HUMANIZER_LINES = {
+    SKILLS[0]: (
+        "- Humanizer (main-thread rules): prose in the change is humanized before the tree is frozen for review. "
+        + CODEX_HELPER_HUMANIZER_PATH
+    ),
+    GENERIC_SKILLS[0]: (
+        "- Humanizer (main-thread rules) runs before section 6's checks; a wordsmithing request goes straight to "
+        "humanizer, then section 6's writing check. " + CODEX_HELPER_HUMANIZER_PATH
+    ),
+}
+
+
+def test_main_thread_rules_carry_the_humanizer_rule_once_and_identically():
+    rule_lines = [humanizer_rule_line(relative_path) for relative_path in STARTUP_RULES]
+    assert rule_lines[0] == rule_lines[1]
+    rule_line = rule_lines[0]
+    assert rule_line.startswith("- Humanizer covers prose written to a file or sent")
+    assert "(docs, READMEs, PR descriptions, commit bodies, deliverables, spec prose around numbered rules)" in rule_line
+    assert HUMANIZER_NEVER_CHANGES in rule_line
+    assert "Whoever writes such prose applies it as the last step" in rule_line
+    assert "the main thread names it in every brief for such prose" in rule_line
+    assert "Claude helpers invoke `frantic:humanizer` (plugin) or `humanizer` (by hand)" in rule_line
+    assert "${CLAUDE_SKILL_DIR}" not in rule_line
+
+
+@pytest.mark.parametrize("relative_path", (*STARTUP_RULES, SKILLS[1], GENERIC_SKILLS[1]))
+def test_humanizer_exclusions_include_handoffs_ledger_and_learnings(relative_path):
+    exclusions = humanizer_rule_line(relative_path).split("; never ", 1)[1].split(". It must never", 1)[0]
+    for excluded_item in HUMANIZER_EXCLUSIONS:
         assert excluded_item in exclusions, excluded_item
 
 
-def test_code_skills_carry_the_full_humanizer_rule_without_pointing_at_generic():
-    for relative_path in (SKILLS[0], SKILLS[1]):
-        rule_line = humanizer_rule_line(relative_path)
-        assert "generic/SKILL.md" not in rule_line, relative_path
-        assert "must never change facts, numbers, rule IDs, code, commands, paths or quoted text" in rule_line, relative_path
-        assert "humanizer/SKILL.md" in rule_line, relative_path
+@pytest.mark.parametrize("relative_path", tuple(CLAUDE_SKILL_HUMANIZER_LINES))
+def test_claude_skills_keep_only_their_own_humanizer_line(relative_path):
+    prose = read_prose(relative_path)
+    assert humanizer_rule_line(relative_path) == CLAUDE_SKILL_HUMANIZER_LINES[relative_path]
+    for long_rule_part in (HUMANIZER_NEVER_CHANGES, "never on chat replies", "frantic:humanizer", "Humanizer runs last"):
+        assert long_rule_part not in prose, long_rule_part
 
 
-@pytest.mark.parametrize(
-    ("relative_path", "how_writers_load_it"),
-    (
-        (
-            GENERIC_SKILLS[0],
-            "Claude helpers invoke `frantic:humanizer` (plugin) or `humanizer` (by hand); "
-            "Codex helpers read `${CLAUDE_SKILL_DIR}/../humanizer/SKILL.md` by absolute path.",
-        ),
-        (GENERIC_SKILLS[1], "the writer reads `~/.codex/skills/humanizer/SKILL.md` and follows it."),
-    ),
-)
-def test_generic_humanizes_before_verifier_and_routes_wordsmithing(relative_path, how_writers_load_it):
-    rule_line = humanizer_rule_line(relative_path)
+def test_codex_code_skill_carries_the_full_humanizer_rule_without_pointing_at_generic():
+    rule_line = humanizer_rule_line(SKILLS[1])
+    assert rule_line.startswith("- Humanizer runs last on prose written to a file or sent")
+    assert "generic/SKILL.md" not in rule_line
+    assert HUMANIZER_NEVER_CHANGES in rule_line
+    assert "the writer reads `~/.codex/skills/humanizer/SKILL.md` and follows it." in rule_line
+
+
+def test_codex_generic_humanizes_before_verifier_and_routes_wordsmithing():
+    rule_line = humanizer_rule_line(GENERIC_SKILLS[1])
     assert rule_line.startswith("- Humanizer runs last, before section 6's checks, on prose written to a file or sent")
     assert "(docs, READMEs, PR descriptions, commit bodies, deliverables, spec prose around numbered rules)" in rule_line
-    assert "never on chat replies, helper briefs or numbered spec rules" in rule_line
-    assert "must never change facts, numbers, rule IDs, code, commands, paths or quoted text" in rule_line
-    assert how_writers_load_it in rule_line
+    assert "never on chat replies, helper briefs, numbered spec rules, handoffs, the ledger or learnings.md" in rule_line
+    assert HUMANIZER_NEVER_CHANGES in rule_line
+    assert "the writer reads `~/.codex/skills/humanizer/SKILL.md` and follows it." in rule_line
     assert rule_line.endswith("A wordsmithing request goes straight to humanizer, then section 6's writing check.")
 
 

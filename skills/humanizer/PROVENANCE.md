@@ -6,7 +6,7 @@
 
 Only `SKILL.md` and `LICENSE` were taken, read from the commit as bytes from a reviewed clone; nothing in the clone was run. All other upstream files were dropped. Its `AGENTS.md` tells agents to run commands.
 
-`edits.patch` is the unified diff from the upstream `SKILL.md` to ours. It removes the lines that tell the model to add facts or reactions of its own, removes the examples whose rewrites state facts the original did not, and adds a line under "When not to act" that keeps uncertainty, verification and training-data or version caveats, which pattern 23 would otherwise remove.
+`edits.patch` is the unified diff from the upstream `SKILL.md` to ours. It removes the lines that tell the model to add facts or reactions of its own, removes the examples whose rewrites state facts the original did not, and adds a line under "When not to act" that keeps uncertainty, verification and training-data or version caveats, which pattern 23 would otherwise remove. Because of invented facts, it also deletes pattern 4's Next.js example, whose rewrite names cache layers the original never mentions, and trims details the original did not state from three other rewrites (the "heavy" beat in pattern 1, "informal" networking "between sessions" in pattern 6, and the account-by-account check in pattern 26). Because of a caveat clash, it drops "anything unconfirmed is flagged rather than guessed" from pattern 25's watch list, since the added line keeps such verification notes.
 
 `codex/skills/humanizer/` holds the same `SKILL.md` and `LICENSE`; this file covers both copies. The vendored table also pins the kit's own Codex files, `PROVENANCE.md` and `agents/openai.yaml`, so every file in both copies except this one has a recorded hash. `tools/test_humanizer_vendor.py` fails if any hash below stops matching its file, or if any file in either copy holds an invisible or control character or `SKILL.md` declares `allowed-tools`.
 
@@ -21,10 +21,10 @@ Only `SKILL.md` and `LICENSE` were taken, read from the commit as bytes from a r
 
 | File | SHA-256 |
 |---|---|
-| skills/humanizer/SKILL.md | cd2dffd529b8e8453eaebffdbf7ce36c1df3b328d894945bf40eaba9bbbf8f5f |
+| skills/humanizer/SKILL.md | 55a62d3afd9cf4f006cf11e3d11a7e56cf25fe5e2576497172f0f00a58eaaa00 |
 | skills/humanizer/LICENSE | 4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96 |
-| skills/humanizer/edits.patch | d9d2d060dd19ebfc03c86a87aa007b28b023d7db1fc23cf7d472c51d28124f9b |
-| codex/skills/humanizer/SKILL.md | cd2dffd529b8e8453eaebffdbf7ce36c1df3b328d894945bf40eaba9bbbf8f5f |
+| skills/humanizer/edits.patch | 1fdce04e74b168f29319b7dc93e6d4338014ce4d48e1546a6736423f10510c56 |
+| codex/skills/humanizer/SKILL.md | 55a62d3afd9cf4f006cf11e3d11a7e56cf25fe5e2576497172f0f00a58eaaa00 |
 | codex/skills/humanizer/LICENSE | 4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96 |
 | codex/skills/humanizer/PROVENANCE.md | 35d7bb12ba3658f64f4d58c69e08c3b95be7af6cb525af573cec96714178862e |
 | codex/skills/humanizer/agents/openai.yaml | ca88688938be60cbd651d4551cc3e110e2c2dadf570ccf40139cb6a91df5b8d2 |

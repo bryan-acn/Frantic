@@ -8,9 +8,9 @@ Type `/humanizer` (installed by hand) or `/frantic:humanizer` (plugin) followed 
 
 ## When the kit runs it
 
-The code and generic skills run humanizer as the last writing step on prose written to a file or sent out: docs, READMEs, PR descriptions, commit bodies and generic deliverables. In a spec file it covers the prose around the numbered rules. It does not run on chat replies, helper briefs or the numbered spec rules themselves.
+The main-thread rules run humanizer as the last writing step on prose written to a file or sent out: docs, READMEs, PR descriptions, commit bodies and generic deliverables. In a spec file it covers the prose around the numbered rules. It does not run on chat replies, helper briefs, the numbered spec rules themselves, handoffs, the ledger or learnings.md.
 
-Whoever writes the prose runs it. A helper's brief says so: Claude helpers invoke the skill, and Codex helpers read its `SKILL.md` by path. The main thread runs it on the PR descriptions and commit bodies it writes. In the generic skill, humanizing comes before the verifier's check, so the verifier sees the final text. Each workflow skill carries the full rule in its own section 1: [code](../skills/code/SKILL.md#1-main-thread) and [generic](../skills/generic/SKILL.md#1-main-thread), and their Codex versions ([code](../codex/skills/code/SKILL.md#1-main-thread), [generic](../codex/skills/generic/SKILL.md#1-main-thread)).
+Whoever writes the prose runs it. A helper's brief says so: Claude helpers invoke the skill, and Codex helpers read its `SKILL.md` by path. The main thread runs it on the PR descriptions and commit bodies it writes. In the generic skill, humanizing comes before the verifier's check, so the verifier sees the final text. The main-thread rules carry the rule: the plugin's [SessionStart hook](../hooks/session-start.md) and, for a by-hand install, the [CLAUDE.md snippet](../templates/CLAUDE.md.snippet). Each workflow skill carries only its own steps and the Codex helper path in its section 1: [code](../skills/code/SKILL.md#1-main-thread) humanizes before the freeze for review, and [generic](../skills/generic/SKILL.md#1-main-thread) humanizes before the verifier and routes wordsmithing. Codex has no hook, so the Codex versions carry full copies of the rule ([code](../codex/skills/code/SKILL.md#1-main-thread), [generic](../codex/skills/generic/SKILL.md#1-main-thread)).
 
 ## What it never changes
 
@@ -22,7 +22,7 @@ The kit's rule says the pass must never change facts, numbers, rule IDs, code, c
 
 - Upstream: https://github.com/blader/humanizer, commit `b48c832f0f809c1b5658edbb838c2521b72f2413` (release 4.0.0).
 - Only `SKILL.md` and `LICENSE` were taken, read from that commit as bytes from a reviewed clone. Nothing in the clone was run, and every other upstream file was dropped; its `AGENTS.md` tells agents to run commands.
-- [edits.patch](../skills/humanizer/edits.patch) is the unified diff from the upstream `SKILL.md` to ours. It removes the lines that tell the model to add facts or reactions of its own, removes the examples whose rewrites state facts the original did not, and adds the line that keeps uncertainty and version caveats.
+- [edits.patch](../skills/humanizer/edits.patch) is the unified diff from the upstream `SKILL.md` to ours. It removes the lines that tell the model to add facts or reactions of its own, removes or trims the examples whose rewrites state facts the original did not, drops a pattern 25 watch-list entry that would flag verification notes, and adds the line that keeps uncertainty and version caveats.
 - `codex/skills/humanizer/` holds byte-identical copies of `SKILL.md` and `LICENSE`, plus a short `PROVENANCE.md` pointer and the Codex `agents/openai.yaml`.
 
 `.gitattributes` marks both copies `-text`, so git never rewrites their line endings and the hashes stay stable.

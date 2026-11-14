@@ -23,6 +23,12 @@ REMOVED_PHRASES = (
     "considered a delicacy",
     "O(1) lookups",
     "Two vendors publish nothing",
+    "request memoization",
+    "heavy beat",
+    "informal networking",
+    "networking between sessions",
+    "anything unconfirmed is flagged rather than guessed",
+    "checking the merge flow for every account",
 )
 HASH_ROW = re.compile(r"^\| (\S+) \| ([0-9a-f]{64}) \|$", re.MULTILINE)
 HUNK_HEADER = re.compile(rb"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -34,11 +40,14 @@ FORBIDDEN_RANGES = (
     (0xFEFF, 0xFEFF, "zero-width no-break space"),
     (0xE0000, 0xE007F, "tag character"),
     (0xE000, 0xF8FF, "private use character"),
+    (0xF0000, 0xFFFFD, "private use character"),
+    (0x100000, 0x10FFFD, "private use character"),
 )
 ALLOWED_CONTROLS = {"\n", "\t"}
 PLANTED_CHARACTERS = (
     "\u202a", "\u202e", "\u2066", "\u2069", "\u200b", "\u200f", "\u2060", "\ufeff",
     "\U000e0001", "\U000e0041", "\U000e007f", "\ue000", "\uf8ff",
+    "\U000f0000", "\U000ffffd", "\U00100000", "\U0010fffd",
     "\x00", "\x1b", "\r", "\x7f", "\x85",
 )
 

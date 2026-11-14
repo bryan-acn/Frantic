@@ -68,7 +68,7 @@ These are the strongest and most frequent tells in current model prose. Act on o
 > It's not just about the beat riding under the vocals; it's part of the aggression and atmosphere. It's not merely a song, it's a statement.
 
 **After:**
-> The heavy beat makes the song sound more aggressive.
+> The beat makes the song sound more aggressive.
 
 **Before (split across sentences):**
 > This does not mean every choice is equal. It means there is no external system that confirms which choice is right.
@@ -132,12 +132,6 @@ These are the strongest and most frequent tells in current model prose. Act on o
 
 **Problem:** The writer announces the point or stages a moment of candor instead of making the point. Remove the run-up, not just its tone. "Honestly" or "look" inside a casual sentence is ordinary; the tell is the standalone opener before a routine claim.
 
-**Before:**
-> Let's dive into how caching works in Next.js. Here's what you need to know.
-
-**After:**
-> Next.js caches data at multiple layers, including request memoization, the data cache, and the router cache.
-
 **Before (staged candor):**
 > Is it worth the price? Honestly? It depends on how often you'll use it.
 
@@ -174,7 +168,7 @@ Shapes and punctuation applied everywhere, whether or not the meaning asks for t
 > The event features keynote sessions, panel discussions, and networking opportunities. Attendees can expect innovation, inspiration, and industry insights.
 
 **After:**
-> The event includes talks and panels. There's also time for informal networking between sessions.
+> The event includes talks and panels. There's also time for networking.
 
 **Before (paragraph scale):**
 > A career can look promising and fail. A relationship can feel important and end. A skill can take years and remain useless. These decisions rarely explain themselves.
@@ -433,7 +427,7 @@ Remove these outright.
 
 ### 25. Writing about the document instead of its subject
 
-**Watch for:** what the text replaced ("was added to replace"); how it was assembled or sourced ("generated from", "compiled from", "anything unconfirmed is flagged rather than guessed"); a legend, layout, or order the reader can already see ("the table below compares", "this section is organized by owner").
+**Watch for:** what the text replaced ("was added to replace"); how it was assembled or sourced ("generated from", "compiled from"); a legend, layout, or order the reader can already see ("the table below compares", "this section is organized by owner").
 
 **Problem:** The text describes itself instead of its subject. Mention a previous version only in change logs, release notes, migration guides, and other documents about change. Keep a source credit the reader can follow; cut the account of how you worked. Keep a caveat that changes what the reader should do. State a convention only when the reader cannot infer it, and state it once. A single description of the page is *weak alone*.
 
@@ -455,7 +449,7 @@ A model writes for a reader who shares no context, because that fits the widest 
 **After:**
 > Agreed, this is a workaround. I'd rather keep this PR account specific and open a separate ticket for the `MergeService` fix and the backfill.
 >
-> `MergeService` is shared code, so fixing it here means checking the merge flow for every account and backfilling the rows that are already wrong.
+> `MergeService` is shared code, not specific to this account.
 
 ## When not to act
 

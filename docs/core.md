@@ -11,7 +11,7 @@ This page covers what the code, generic and task-list skills share: the pieces a
 | Code skill | [skills/code/](../skills/code/) | Spec, delegation, integration, review, handoff and recovery for coding work |
 | Generic skill | [skills/generic/](../skills/generic/) | Brief, delegation, sourced claims and verification for research and writing |
 | Task-list skill | [skills/task-list/](../skills/task-list/) | Show pending decisions and apply answers |
-| Humanizer skill | [skills/humanizer/](../skills/humanizer/) | Pinned, edited copy of blader/humanizer that code and generic run last on prose written to a file or sent |
+| Humanizer skill | [skills/humanizer/](../skills/humanizer/) | Pinned, edited copy of blader/humanizer that the main-thread rules run last on prose written to a file or sent |
 | Scripts | [tools/](../tools/) | Spec checker and metrics script; [tools/README.md](../tools/README.md) gives one usage line per script |
 | Project rules | [AGENTS.md snippet](../templates/AGENTS.md.snippet) | Specs, testing and review conventions |
 | Spec templates | [templates/docs/specs/](../templates/docs/specs/) | Format and worked example |

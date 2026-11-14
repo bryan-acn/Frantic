@@ -18,7 +18,38 @@
  
  ### What to return
  
-@@ -252,7 +252,7 @@
+@@ -68,7 +68,7 @@
+ > It's not just about the beat riding under the vocals; it's part of the aggression and atmosphere. It's not merely a song, it's a statement.
+ 
+ **After:**
+-> The heavy beat makes the song sound more aggressive.
++> The beat makes the song sound more aggressive.
+ 
+ **Before (split across sentences):**
+ > This does not mean every choice is equal. It means there is no external system that confirms which choice is right.
+@@ -132,12 +132,6 @@
+ 
+ **Problem:** The writer announces the point or stages a moment of candor instead of making the point. Remove the run-up, not just its tone. "Honestly" or "look" inside a casual sentence is ordinary; the tell is the standalone opener before a routine claim.
+ 
+-**Before:**
+-> Let's dive into how caching works in Next.js. Here's what you need to know.
+-
+-**After:**
+-> Next.js caches data at multiple layers, including request memoization, the data cache, and the router cache.
+-
+ **Before (staged candor):**
+ > Is it worth the price? Honestly? It depends on how often you'll use it.
+ 
+@@ -174,7 +168,7 @@
+ > The event features keynote sessions, panel discussions, and networking opportunities. Attendees can expect innovation, inspiration, and industry insights.
+ 
+ **After:**
+-> The event includes talks and panels. There's also time for informal networking between sessions.
++> The event includes talks and panels. There's also time for networking.
+ 
+ **Before (paragraph scale):**
+ > A career can look promising and fail. A relationship can feel important and end. A skill can take years and remain useless. These decisions rarely explain themselves.
+@@ -252,7 +246,7 @@
  > Additionally, a distinctive feature of Somali cuisine is the incorporation of camel meat. An enduring testament to Italian colonial influence is the widespread adoption of pasta in the local culinary landscape, showcasing how these dishes have integrated into the traditional diet.
  
  **After:**
@@ -27,7 +58,7 @@
  
  ### 13. Inflated significance
  
-@@ -318,19 +318,7 @@
+@@ -318,19 +312,7 @@
  
  **Watch for:** experts argue, observers have cited, industry reports, some critics, several publications; cited, featured, or profiled in [a list of outlets], trade publications, independent coverage; active social media presence, over N followers
  
@@ -48,7 +79,12 @@
  
  ### 18. Avoiding is, are, and has
  
-@@ -449,18 +437,6 @@
+@@ -445,22 +427,10 @@
+ 
+ ### 25. Writing about the document instead of its subject
+ 
+-**Watch for:** what the text replaced ("was added to replace"); how it was assembled or sourced ("generated from", "compiled from", "anything unconfirmed is flagged rather than guessed"); a legend, layout, or order the reader can already see ("the table below compares", "this section is organized by owner").
++**Watch for:** what the text replaced ("was added to replace"); how it was assembled or sourced ("generated from", "compiled from"); a legend, layout, or order the reader can already see ("the table below compares", "this section is organized by owner").
  
  **Problem:** The text describes itself instead of its subject. Mention a previous version only in change logs, release notes, migration guides, and other documents about change. Keep a source credit the reader can follow; cut the account of how you worked. Keep a caveat that changes what the reader should do. State a convention only when the reader cannot infer it, and state it once. A single description of the page is *weak alone*.
  
@@ -67,7 +103,13 @@
  ## F. Writing for the wrong reader
  
  A model writes for a reader who shares no context, because that fits the widest range of cases. A reply in a thread has a reader who already knows the background. Act on this pattern when you can see the surrounding conversation, or when the text plainly is a reply. If you cannot tell, ask or leave the text alone.
-@@ -484,6 +460,8 @@
+@@ -479,11 +449,13 @@
+ **After:**
+ > Agreed, this is a workaround. I'd rather keep this PR account specific and open a separate ticket for the `MergeService` fix and the backfill.
+ >
+-> `MergeService` is shared code, so fixing it here means checking the merge flow for every account and backfilling the rows that are already wrong.
++> `MergeService` is shared code, not specific to this account.
+ 
  ## When not to act
  
  Each pattern describes a default choice, and a person can make any one of them on purpose. Leave a watched phrase alone inside a quotation, a title, a proper name, or a passage that discusses the phrase rather than uses it. Salutations and sign-offs on a letter or comment predate chatbots. Text written before November 30, 2022 is not AI-written. People who judge by feel do little better than chance, and human writing keeps absorbing AI habits, so several tells together are the safeguard.
