@@ -29,6 +29,8 @@ REMOVED_PHRASES = (
     "networking between sessions",
     "anything unconfirmed is flagged rather than guessed",
     "checking the merge flow for every account",
+    "change its habits",
+    "more predictable to users",
 )
 HASH_ROW = re.compile(r"^\| (\S+) \| ([0-9a-f]{64}) \|$", re.MULTILINE)
 HUNK_HEADER = re.compile(rb"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")

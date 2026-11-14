@@ -118,13 +118,13 @@ These are the strongest and most frequent tells in current model prose. Act on o
 > The real question is whether teams can adapt. At its core, what really matters is organizational readiness.
 
 **After:**
-> The question is whether teams can adapt. That mostly depends on whether the organization is ready to change its habits.
+> The question is whether teams can adapt. That depends on whether the organization is ready.
 
 **Before (aphorism):**
 > Symmetry is the language of trust. Efficiency becomes a trap when teams forget the human layer.
 
 **After:**
-> Symmetric layouts often feel more predictable to users. Teams can over-optimize workflows and miss how people use them.
+> Symmetry builds trust. Efficiency causes problems when teams forget the people involved.
 
 ### 4. Staged run-up before the point
 
