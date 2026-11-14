@@ -9,7 +9,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SKILLS = ("skills/code/SKILL.md", "codex/skills/code/SKILL.md")
 IMPLEMENTERS = ("agents/implementer.md", "codex/agents/frantic_implementer.toml")
-DENIAL_GUIDES = (*SKILLS, "skills/code/reference.md", "README.md")
+DENIAL_GUIDES = (*SKILLS, "skills/code/reference.md", "docs/code.md")
 STARTUP_RULES = ("hooks/session-start.md", "templates/CLAUDE.md.snippet")
 GENERIC_SKILLS = ("skills/generic/SKILL.md", "codex/skills/generic/SKILL.md")
 TOOLS_DIR = REPO_ROOT / "tools"
@@ -24,7 +24,7 @@ def read_prose(relative_path):
 
 
 @pytest.mark.parametrize(
-    "relative_path", (*SKILLS, *IMPLEMENTERS, "README.md", "templates/docs/specs/README.md")
+    "relative_path", (*SKILLS, *IMPLEMENTERS, "docs/code.md", "templates/docs/specs/README.md")
 )
 def test_code_map_fill_follows_final_hash_check(relative_path):
     prose = read_prose(relative_path)
@@ -79,7 +79,7 @@ def test_handoff_uses_start_folder_with_repo_copy(relative_path):
     assert "regardless of the session's start folder" not in prose
 
 
-@pytest.mark.parametrize("relative_path", (*SKILLS, "README.md"))
+@pytest.mark.parametrize("relative_path", (*SKILLS, "docs/core.md"))
 def test_checkpoint_archives_old_twin_before_repo_change(relative_path):
     prose = read_prose(relative_path)
     assert "If the pinned repo changed since the previous checkpoint" in prose
@@ -113,7 +113,7 @@ def test_session_start_reads_its_own_handoff(relative_path):
     assert "read that repo's `handoff.md`" not in prose
 
 
-@pytest.mark.parametrize("relative_path", (*SKILLS, *STARTUP_RULES, "README.md"))
+@pytest.mark.parametrize("relative_path", (*SKILLS, *STARTUP_RULES, "docs/core.md"))
 def test_handoff_twins_record_reciprocal_paths_and_archive_together(relative_path):
     prose = read_prose(relative_path)
     assert "Twin: <other handoff's full path>" in prose
@@ -123,7 +123,7 @@ def test_handoff_twins_record_reciprocal_paths_and_archive_together(relative_pat
     assert "to `handoff-<date>.md`" in prose
 
 
-@pytest.mark.parametrize("relative_path", (*STARTUP_RULES, SKILLS[1], "README.md"))
+@pytest.mark.parametrize("relative_path", (*STARTUP_RULES, SKILLS[1], "docs/core.md"))
 def test_startup_checks_the_repo_named_in_handoff(relative_path):
     prose = read_prose(relative_path)
     assert "git -C <pinned repo> status --short" in prose
@@ -214,7 +214,7 @@ def test_compaction_hook_does_not_invite_clear():
     assert "/clear" not in read_prose("hooks/compaction-handoff.md")
 
 
-@pytest.mark.parametrize("relative_path", (*SKILLS, *STARTUP_RULES, "README.md"))
+@pytest.mark.parametrize("relative_path", (*SKILLS, *STARTUP_RULES, "docs/core.md"))
 def test_each_handoff_archive_avoids_collisions(relative_path):
     archive_lines = [
         line for line in read_prose(relative_path).splitlines()
@@ -247,7 +247,7 @@ def test_handoff_defers_to_ledger(relative_path):
     assert "the ledger wins where they differ" in read_prose(relative_path)
 
 
-@pytest.mark.parametrize("relative_path", ("README.md", "docs/specs/README.md"))
+@pytest.mark.parametrize("relative_path", ("docs/code.md", "docs/specs/README.md"))
 def test_checker_readmes_link_rules_without_fixed_ranges(relative_path):
     prose = read_prose(relative_path)
     assert not re.search(r"SPEC-1 (?:through|to) SPEC-\d+", prose)
@@ -270,7 +270,7 @@ def test_native_read_only_is_not_enforced_by_agent_file(relative_path):
 
 
 def test_missing_codex_review_reports_unreviewed():
-    for relative_path in (SKILLS[1], "README.md"):
+    for relative_path in (SKILLS[1], "docs/core.md"):
         prose = read_prose(relative_path)
         assert "review skill missing" in prose
         assert "why review did not run" in prose

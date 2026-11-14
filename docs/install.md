@@ -1,0 +1,399 @@
+# Install or upgrade Frantic by hand
+
+This guide is written for an agent (Claude Code or Codex) to follow step by step for the user, and works as a checklist for a person too. It covers a fresh by-hand install and an upgrade from the old `frantic` skill, for Claude and for the Codex port. A plugin install has its own short section at the end. Background on each piece is in [core.md](core.md).
+
+Rules for the agent:
+
+- Run the steps in order. After each step, run its check and stop if the result differs from what the step expects; tell the user what you saw.
+- Each step gives a `sh` command (macOS, Linux, or Git Bash on Windows) and a PowerShell command. Use one shell for the whole run.
+- Shell variables do not carry over between steps. Wherever a step says `<backup>`, use the folder path that step 2 printed, and wherever it says `<python>`, use the command step 4 printed.
+- Never touch `~/.claude/projects/` (handoffs, project learnings and memory) or `~/.codex/frantic/` (Codex handoffs and project learnings). Do not read, move, back up or delete anything there.
+- Ask the user for a yes where step 4 says so. Do not delete or edit anything before that yes.
+- Steps 4 and 6 use Python 3. If step 4 finds no Python 3, make the same edits with your file tools and show the user the same diff.
+- Skip the Codex lines if the user does not use the Codex port, and skip the Claude lines if they use only Codex.
+- Every block exits 0 on its normal paths and prints a line saying when there is nothing to do. A non-zero exit, or a line starting with `error:` or `fatal:`, is a failure: stop.
+
+## 0. Get the kit
+
+Run from the folder that will hold the clone. Every later command runs from this same folder. This guide has no fixed repo URL: replace `<repo-url>` with the URL the user cloned this repo from (ask them if you do not know it). In PowerShell a leftover `<repo-url>` is a parse error, because `<` is a reserved operator there.
+
+Already have a clone in `frantic`: update it (same command in sh and PowerShell).
+
+```sh
+git -C frantic pull
+```
+
+No clone yet: clone it (same command in sh and PowerShell).
+
+```sh
+git clone <repo-url> frantic
+```
+
+Check: `frantic/skills/code/SKILL.md`, `frantic/skills/generic/SKILL.md` and `frantic/templates/CLAUDE.md.snippet` exist.
+
+## 1. Detect what is installed
+
+```sh
+for p in ~/.claude/skills/frantic ~/.claude/skills/code ~/.claude/skills/generic ~/.claude/skills/task-list \
+  ~/.claude/agents/spec-writer.md ~/.claude/agents/implementer.md ~/.claude/agents/reviewer.md \
+  ~/.claude/tools ~/.claude/hooks/compaction-handoff.md ~/.claude/CLAUDE.md ~/.claude/pending-decisions.md \
+  ~/.codex/skills/frantic ~/.codex/skills/code ~/.codex/skills/generic ~/.codex/tools; do
+  if [ -e "$p" ]; then echo "present $p"; else echo "absent  $p"; fi
+done
+ls ~/.codex/agents/frantic_*.toml 2>/dev/null || echo "absent  ~/.codex/agents/frantic_*.toml"
+if [ -f ~/.claude/CLAUDE.md ]; then
+  grep -n '^## Staying Responsive' ~/.claude/CLAUDE.md || echo "No Staying Responsive block in ~/.claude/CLAUDE.md"
+else echo "No ~/.claude/CLAUDE.md, so no Staying Responsive block"; fi
+if command -v claude >/dev/null; then claude plugin details frantic || echo "claude plugin details frantic failed: read its message above"
+else echo "claude CLI not on PATH: ask the user whether the frantic plugin is installed"; fi
+```
+
+```powershell
+foreach ($p in "skills\frantic", "skills\code", "skills\generic", "skills\task-list", "agents\spec-writer.md", "agents\implementer.md", "agents\reviewer.md", "tools", "hooks\compaction-handoff.md", "CLAUDE.md", "pending-decisions.md") {
+  if (Test-Path "$HOME\.claude\$p") { "present ~\.claude\$p" } else { "absent  ~\.claude\$p" } }
+foreach ($p in "skills\frantic", "skills\code", "skills\generic", "tools") {
+  if (Test-Path "$HOME\.codex\$p") { "present ~\.codex\$p" } else { "absent  ~\.codex\$p" } }
+$codexAgents = Get-ChildItem "$HOME\.codex\agents\frantic_*.toml" -ErrorAction SilentlyContinue
+if ($codexAgents) { $codexAgents | ForEach-Object FullName } else { "absent  ~\.codex\agents\frantic_*.toml" }
+$blockLines = if (Test-Path "$HOME\.claude\CLAUDE.md") { Select-String -Path "$HOME\.claude\CLAUDE.md" -Pattern '^## Staying Responsive' }
+if ($blockLines) { $blockLines } else { "No Staying Responsive block in ~\.claude\CLAUDE.md (or no CLAUDE.md)" }
+if (Get-Command claude -ErrorAction SilentlyContinue) { claude plugin details frantic; if ($LASTEXITCODE -ne 0) { "claude plugin details frantic failed: read its message above"; $global:LASTEXITCODE = 0 } } else { "claude CLI not on PATH: ask the user whether the frantic plugin is installed" }
+```
+
+Tell the user what you found, in one line per item:
+
+- `skills/frantic` present: an old install; this run is an upgrade.
+- `skills/code` present: a newer by-hand install; this run reinstalls it.
+- Neither present: a fresh install; steps 3 and 6 have nothing to do.
+- More than one `## Staying Responsive` line in `CLAUDE.md`: stop and ask the user which block is theirs.
+- `claude plugin details frantic` reports the plugin as installed: read [Plugin installs](#plugin-installs) with the user before going on. Running a by-hand copy and the plugin together duplicates the rules.
+
+## 2. Back up everything this run will touch
+
+```sh
+backup=~/.claude/backups/frantic-install-$(date +%Y%m%d-%H%M%S)
+mkdir -p "$backup/claude/skills" "$backup/claude/agents" "$backup/claude/hooks" "$backup/codex/skills" "$backup/codex/agents"
+for d in frantic code generic task-list; do [ -d ~/.claude/skills/$d ] && cp -R ~/.claude/skills/$d "$backup/claude/skills/"; done
+for f in spec-writer implementer reviewer; do [ -f ~/.claude/agents/$f.md ] && cp ~/.claude/agents/$f.md "$backup/claude/agents/"; done
+[ -d ~/.claude/tools ] && cp -R ~/.claude/tools "$backup/claude/"
+[ -f ~/.claude/hooks/compaction-handoff.md ] && cp ~/.claude/hooks/compaction-handoff.md "$backup/claude/hooks/"
+[ -f ~/.claude/CLAUDE.md ] && cp ~/.claude/CLAUDE.md "$backup/claude/"
+for d in frantic code generic; do [ -d ~/.codex/skills/$d ] && cp -R ~/.codex/skills/$d "$backup/codex/skills/"; done
+for f in ~/.codex/agents/frantic_*.toml; do [ -f "$f" ] && cp "$f" "$backup/codex/agents/"; done
+[ -d ~/.codex/tools ] && cp -R ~/.codex/tools "$backup/codex/"
+echo "Backup folder: $backup"; find "$backup" -type f | sort
+```
+
+```powershell
+$backup = "$HOME\.claude\backups\frantic-install-$(Get-Date -Format yyyyMMdd-HHmmss)"
+New-Item -ItemType Directory -Force "$backup\claude\skills", "$backup\claude\agents", "$backup\claude\hooks", "$backup\codex\skills", "$backup\codex\agents" | Out-Null
+foreach ($d in "frantic", "code", "generic", "task-list") { if (Test-Path "$HOME\.claude\skills\$d") { Copy-Item -Recurse "$HOME\.claude\skills\$d" "$backup\claude\skills\" } }
+foreach ($f in "spec-writer", "implementer", "reviewer") { if (Test-Path "$HOME\.claude\agents\$f.md") { Copy-Item "$HOME\.claude\agents\$f.md" "$backup\claude\agents\" } }
+if (Test-Path "$HOME\.claude\tools") { Copy-Item -Recurse "$HOME\.claude\tools" "$backup\claude\" }
+if (Test-Path "$HOME\.claude\hooks\compaction-handoff.md") { Copy-Item "$HOME\.claude\hooks\compaction-handoff.md" "$backup\claude\hooks\" }
+if (Test-Path "$HOME\.claude\CLAUDE.md") { Copy-Item "$HOME\.claude\CLAUDE.md" "$backup\claude\" }
+foreach ($d in "frantic", "code", "generic") { if (Test-Path "$HOME\.codex\skills\$d") { Copy-Item -Recurse "$HOME\.codex\skills\$d" "$backup\codex\skills\" } }
+Get-ChildItem "$HOME\.codex\agents\frantic_*.toml" -ErrorAction SilentlyContinue | Copy-Item -Destination "$backup\codex\agents\"
+if (Test-Path "$HOME\.codex\tools") { Copy-Item -Recurse "$HOME\.codex\tools" "$backup\codex\" }
+"Backup folder: $backup"; Get-ChildItem -Recurse -File $backup | ForEach-Object FullName
+```
+
+Check: the printed list has a copy of every item step 1 reported present, except `pending-decisions.md`, which this run never changes. Show the user the backup folder path. To undo the run later, copy these files back.
+
+## 3. Save the learnings
+
+The global learnings file holds lessons the user's sessions recorded. The copy in step 5 would overwrite it, so save it first.
+
+```sh
+for d in frantic code; do [ -f ~/.claude/skills/$d/learnings.md ] && cp ~/.claude/skills/$d/learnings.md "<backup>/saved-learnings-claude-$d.md"; done
+for d in frantic code; do [ -f ~/.codex/skills/$d/learnings.md ] && cp ~/.codex/skills/$d/learnings.md "<backup>/saved-learnings-codex-$d.md"; done
+saved_count=0
+for f in "<backup>"/saved-learnings-*.md; do [ -f "$f" ] || continue; echo "$f: $(grep -c '^## [0-9]' "$f") entries"; saved_count=$((saved_count + 1)); done
+[ "$saved_count" -gt 0 ] || echo "No learnings files found: nothing to save"
+```
+
+```powershell
+foreach ($d in "frantic", "code") { if (Test-Path "$HOME\.claude\skills\$d\learnings.md") { Copy-Item "$HOME\.claude\skills\$d\learnings.md" "<backup>\saved-learnings-claude-$d.md" } }
+foreach ($d in "frantic", "code") { if (Test-Path "$HOME\.codex\skills\$d\learnings.md") { Copy-Item "$HOME\.codex\skills\$d\learnings.md" "<backup>\saved-learnings-codex-$d.md" } }
+$savedFiles = Get-ChildItem "<backup>\saved-learnings-*.md"
+if ($savedFiles) { $savedFiles | ForEach-Object { "$($_.FullName): $((Select-String -Path $_.FullName -Pattern '^## [0-9]').Count) entries" } } else { "No learnings files found: nothing to save" }
+```
+
+Check: one saved file per learnings file step 1 implies (an old or newer install). Entries are the `## <date> <title>` headings; tell the user how many each file has.
+
+## 4. Prepare the changes and ask for a yes
+
+First find a working Python 3. On Windows, `python3` and sometimes `python` are the Microsoft Store stub, which does not print a Python version, so the check tries `py -3`, then `python`, then `python3`, and accepts the first that prints a `Python 3` version:
+
+```sh
+python_command=""
+for candidate in "py -3" python python3; do
+  if $candidate --version 2>/dev/null | grep -q '^Python 3'; then python_command=$candidate; break; fi
+done
+if [ -n "$python_command" ]; then echo "Use: $python_command ($($python_command --version))"; else echo "No Python 3 found: make the edits with your file tools"; fi
+```
+
+```powershell
+$pythonCommand = $null
+foreach ($candidate in "py -3", "python", "python3") {
+  $parts = $candidate -split ' '
+  $arguments = @($parts | Select-Object -Skip 1)
+  if (-not $pythonCommand -and (Get-Command $parts[0] -ErrorAction SilentlyContinue)) {
+    $version = & $parts[0] @arguments --version 2>$null
+    if ("$version" -match '^Python 3') { $pythonCommand = $candidate } } }
+if ($pythonCommand) { "Use: $pythonCommand ($version)" } else { "No Python 3 found: make the edits with your file tools" }
+```
+
+Use the printed command for `<python>` below and in step 6.
+
+Then write the two helper scripts below into `<backup>`, byte for byte, with your file-writing tool: `<backup>/replace-block.py` and `<backup>/merge-learnings.py`.
+
+`replace-block.py` writes a proposed `CLAUDE.md` with the old `## Staying Responsive` block replaced by the current snippet. The block ends at the next `#` or `##` heading or a `---` line. With no block, it appends the snippet; with more than one, it stops.
+
+```python
+import re, sys
+claude_md, snippet_path, proposed_path = sys.argv[1:]
+with open(snippet_path, encoding="utf-8") as f:
+    snippet = f.read()
+try:
+    with open(claude_md, encoding="utf-8-sig", newline="") as f:
+        text = f.read()
+except FileNotFoundError:
+    text = ""
+newline = "\r\n" if "\r\n" in text else "\n"
+block = snippet.replace("\n", newline)
+lines = text.splitlines(keepends=True)
+starts = [i for i, line in enumerate(lines) if line.startswith("## Staying Responsive")]
+if len(starts) > 1:
+    sys.exit(f"Found {len(starts)} Staying Responsive blocks; stop and ask the user.")
+if starts:
+    start = starts[0]
+    end = start + 1
+    while end < len(lines) and not re.match(r"#{1,2} |(?:---|\*\*\*|___)\s*$", lines[end]):
+        end += 1
+    while end > start + 1 and not lines[end - 1].strip():
+        end -= 1
+    result = "".join(lines[:start]) + block + "".join(lines[end:])
+else:
+    separator = "" if not text else newline if text.endswith("\n") else newline * 2
+    result = text + separator + block
+with open(proposed_path, "w", encoding="utf-8", newline="") as f:
+    f.write(result)
+print("Replaced the existing block" if starts else "Appended the snippet", "in", proposed_path)
+```
+
+`merge-learnings.py` appends each saved `## <date> <title>` entry that the new file lacks, and leaves everything already in the new file alone. Running it twice adds nothing the second time.
+
+```python
+import sys
+*saved_paths, target_path = sys.argv[1:]
+def entries(path):
+    found, current, fenced = [], None, False
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        for line in f:
+            if not fenced and line.startswith("## "):
+                current = [line]
+                found.append(current)
+            elif current is not None:
+                current.append(line)
+            if line.startswith("`" * 3):
+                fenced = not fenced
+    return found
+existing = {entry[0].strip() for entry in entries(target_path)}
+added = []
+with open(target_path, "a", encoding="utf-8", newline="") as target:
+    for path in saved_paths:
+        for entry in entries(path):
+            title = entry[0].strip()
+            if title not in existing:
+                target.write("\n" + "".join(entry).rstrip("\r\n") + "\n")
+                existing.add(title)
+                added.append(title)
+print(f"Added {len(added)} entries to {target_path}")
+for title in added:
+    print("  " + title)
+```
+
+Then build the proposed `CLAUDE.md`:
+
+```sh
+<python> -I "<backup>/replace-block.py" ~/.claude/CLAUDE.md frantic/templates/CLAUDE.md.snippet "<backup>/CLAUDE.md.proposed"
+```
+
+```powershell
+<python> -I "<backup>\replace-block.py" "$HOME\.claude\CLAUDE.md" frantic\templates\CLAUDE.md.snippet "<backup>\CLAUDE.md.proposed"
+```
+
+Carry the user's customisations from the old block into `<backup>/CLAUDE.md.proposed` with your edit tool. Always delete the `<!-- Optional ... -->` comment line. Then:
+
+- Pending-decisions path: if the old block's pending-decisions bullet named a path other than `~/.claude/pending-decisions.md`, put that path in the new bullet.
+- Dashboard bullet: if the old block's dashboard bullet has a filled-in watcher command, replace `<your watcher command>` in the new bullet with that command. If the old block has no dashboard bullet, still says `<your watcher command>`, or there is no old block, delete the new dashboard bullet.
+
+Note which rule you applied; step 8 checks the result against it.
+
+Show the user the diff. With no `~/.claude/CLAUDE.md` yet, the command diffs against an empty file, so the whole proposed file shows as added:
+
+```sh
+if [ -f ~/.claude/CLAUDE.md ]; then current_claude_md=~/.claude/CLAUDE.md; else current_claude_md=/dev/null; echo "No ~/.claude/CLAUDE.md yet: the proposed file is all new"; fi
+git diff --no-index -- "$current_claude_md" "<backup>/CLAUDE.md.proposed"
+case $? in 0) echo "No CLAUDE.md changes" ;; 1) echo "Diff shown above" ;; *) echo "git diff failed: see the error above"; false ;; esac
+```
+
+```powershell
+if (Test-Path "$HOME\.claude\CLAUDE.md") { $currentClaudeMd = "$HOME\.claude\CLAUDE.md" } else { $currentClaudeMd = "/dev/null"; "No ~\.claude\CLAUDE.md yet: the proposed file is all new" }
+git diff --no-index -- $currentClaudeMd "<backup>\CLAUDE.md.proposed"
+if ($LASTEXITCODE -eq 0) { "No CLAUDE.md changes" } elseif ($LASTEXITCODE -eq 1) { "Diff shown above"; $global:LASTEXITCODE = 0 } else { throw "git diff failed: see the error above" }
+```
+
+Exit code 1 from `git diff` alone does not prove the diff ran: git also exits 1 when it cannot read a file, printing `error: Could not access`. If you see that line, stop.
+
+Then ask one yes/no question that lists exactly:
+
+- the folders step 5 deletes, from those step 1 found: `~/.claude/skills/frantic`, `code`, `generic` and `task-list`, and `~/.codex/skills/frantic`, `code` and `generic` (all backed up in step 2);
+- the files step 5 overwrites: the three agent files, the kit's scripts in `~/.claude/tools/` and `~/.codex/tools/`, the Codex `frantic_*.toml` agents, and `~/.claude/hooks/compaction-handoff.md` if present;
+- the `CLAUDE.md` diff above;
+- that `~/.claude/projects/` and `~/.codex/frantic/` are not touched.
+
+Without a yes, stop here. Nothing has changed yet except the backup folder.
+
+## 5. Remove the old skill folders and copy the kit
+
+Claude:
+
+```sh
+rm -rf ~/.claude/skills/frantic ~/.claude/skills/code ~/.claude/skills/generic ~/.claude/skills/task-list
+mkdir -p ~/.claude/skills ~/.claude/agents ~/.claude/tools
+cp -R frantic/skills/code frantic/skills/generic frantic/skills/task-list ~/.claude/skills/
+cp frantic/agents/*.md ~/.claude/agents/
+find frantic/tools -maxdepth 1 -type f ! -name 'test_*.py' -exec cp {} ~/.claude/tools/ \;
+if [ -f ~/.claude/hooks/compaction-handoff.md ]; then cp frantic/hooks/compaction-handoff.md ~/.claude/hooks/ && echo "Updated the compaction hook"
+else echo "No compaction hook installed: nothing to update"; fi
+```
+
+```powershell
+foreach ($d in "frantic", "code", "generic", "task-list") { if (Test-Path "$HOME\.claude\skills\$d") { Remove-Item -Recurse -Force -Confirm:$false "$HOME\.claude\skills\$d" } }
+New-Item -ItemType Directory -Force "$HOME\.claude\skills", "$HOME\.claude\agents", "$HOME\.claude\tools" | Out-Null
+Copy-Item -Recurse frantic\skills\code, frantic\skills\generic, frantic\skills\task-list "$HOME\.claude\skills\"
+Copy-Item frantic\agents\*.md "$HOME\.claude\agents\"
+Get-ChildItem frantic\tools -File | Where-Object Name -notlike 'test_*.py' | Copy-Item -Destination "$HOME\.claude\tools\"
+if (Test-Path "$HOME\.claude\hooks\compaction-handoff.md") { Copy-Item frantic\hooks\compaction-handoff.md "$HOME\.claude\hooks\"; "Updated the compaction hook" } else { "No compaction hook installed: nothing to update" }
+```
+
+Codex:
+
+```sh
+rm -rf ~/.codex/skills/frantic ~/.codex/skills/code ~/.codex/skills/generic
+mkdir -p ~/.codex/skills ~/.codex/agents ~/.codex/tools
+cp -R frantic/codex/skills/code frantic/codex/skills/generic ~/.codex/skills/
+cp frantic/codex/agents/*.toml ~/.codex/agents/
+find frantic/tools -maxdepth 1 -type f ! -name 'test_*.py' -exec cp {} ~/.codex/tools/ \;
+```
+
+```powershell
+foreach ($d in "frantic", "code", "generic") { if (Test-Path "$HOME\.codex\skills\$d") { Remove-Item -Recurse -Force -Confirm:$false "$HOME\.codex\skills\$d" } }
+New-Item -ItemType Directory -Force "$HOME\.codex\skills", "$HOME\.codex\agents", "$HOME\.codex\tools" | Out-Null
+Copy-Item -Recurse frantic\codex\skills\code, frantic\codex\skills\generic "$HOME\.codex\skills\"
+Copy-Item frantic\codex\agents\*.toml "$HOME\.codex\agents\"
+Get-ChildItem frantic\tools -File | Where-Object Name -notlike 'test_*.py' | Copy-Item -Destination "$HOME\.codex\tools\"
+```
+
+Check: `~/.claude/skills/frantic` and `~/.codex/skills/frantic` are gone; `code`, `generic` and `task-list` (Codex: `code` and `generic`) each contain a `SKILL.md`; the tools folders hold `check_specs.py`, `frantic_metrics.py` and `README.md` and no `test_*.py`.
+
+The Codex reviewer also needs the `$review-agent` skill, which this repo does not bundle; see [core.md step 8](core.md#8-the-codex-side-port-optional).
+
+## 6. Put the saved learnings back
+
+Skip this step if step 3 saved nothing. Run the Claude line with the Claude saved files and the Codex line with the Codex ones; list each saved file by name.
+
+```sh
+<python> -I "<backup>/merge-learnings.py" "<backup>/saved-learnings-claude-frantic.md" ~/.claude/skills/code/learnings.md
+<python> -I "<backup>/merge-learnings.py" "<backup>/saved-learnings-codex-frantic.md" ~/.codex/skills/code/learnings.md
+```
+
+```powershell
+<python> -I "<backup>\merge-learnings.py" (Get-ChildItem "<backup>\saved-learnings-claude-*.md").FullName "$HOME\.claude\skills\code\learnings.md"
+<python> -I "<backup>\merge-learnings.py" (Get-ChildItem "<backup>\saved-learnings-codex-*.md").FullName "$HOME\.codex\skills\code\learnings.md"
+```
+
+In `sh`, replace `frantic` in the saved file name with `code` for a newer install, or pass both files if step 3 saved both.
+
+Check: `grep -c '^## [0-9]'` (PowerShell: the `Select-String` count from step 3) on the new `learnings.md` is at least the largest count step 3 printed for that side. Tell the user which entries were added.
+
+## 7. Replace the CLAUDE.md block
+
+```sh
+cp "<backup>/CLAUDE.md.proposed" ~/.claude/CLAUDE.md
+[ -f ~/.claude/pending-decisions.md ] || printf '# Pending decisions\n' > ~/.claude/pending-decisions.md
+```
+
+```powershell
+Copy-Item "<backup>\CLAUDE.md.proposed" "$HOME\.claude\CLAUDE.md"
+if (-not (Test-Path "$HOME\.claude\pending-decisions.md")) { [IO.File]::WriteAllText("$HOME\.claude\pending-decisions.md", "# Pending decisions`n") }
+```
+
+If the user's block names another pending-decisions path, create that file instead and skip the second line. Check: step 8 checks the new block.
+
+The optional compaction-checkpoint hook needs a `settings.json` entry on a first install; that is in [core.md step 2](core.md#2-the-user-level-rules) and this guide does not add it.
+
+## 8. Verify
+
+Claude:
+
+```sh
+ls ~/.claude/skills ~/.claude/tools ~/.claude/agents/spec-writer.md ~/.claude/agents/implementer.md ~/.claude/agents/reviewer.md
+grep -rnE 'skills/frantic|/frantic([^:/a-z_-]|$)' ~/.claude/skills/code ~/.claude/skills/generic ~/.claude/skills/task-list \
+  ~/.claude/agents/spec-writer.md ~/.claude/agents/implementer.md ~/.claude/agents/reviewer.md ~/.claude/tools ~/.claude/CLAUDE.md
+case $? in 0) echo "Old frantic references found: show them to the user" ;; 1) echo "No old frantic references" ;; *) echo "grep failed: see the error above"; false ;; esac
+echo "Staying Responsive headings: $(grep -c '^## Staying Responsive' ~/.claude/CLAUDE.md)"
+echo "Lines naming frantic:generic: $(grep -c 'frantic:generic' ~/.claude/CLAUDE.md)"
+echo "Leftover placeholder or optional comment: $(grep -cE '<your watcher command>|<!-- Optional' ~/.claude/CLAUDE.md)"
+grep 'Its watcher command is' ~/.claude/CLAUDE.md || echo "No dashboard bullet"
+```
+
+```powershell
+Get-ChildItem "$HOME\.claude\skills", "$HOME\.claude\tools" | ForEach-Object FullName
+Get-ChildItem "$HOME\.claude\agents\spec-writer.md", "$HOME\.claude\agents\implementer.md", "$HOME\.claude\agents\reviewer.md" | ForEach-Object FullName
+$oldReferences = Get-ChildItem -Recurse -File "$HOME\.claude\skills\code", "$HOME\.claude\skills\generic", "$HOME\.claude\skills\task-list", "$HOME\.claude\agents", "$HOME\.claude\tools", "$HOME\.claude\CLAUDE.md" | Select-String -Pattern 'skills/frantic|/frantic([^:/a-z_-]|$)'
+if ($oldReferences) { $oldReferences; "Old frantic references found: show them to the user" } else { "No old frantic references" }
+$claudeMd = "$HOME\.claude\CLAUDE.md"
+"Staying Responsive headings: $(@(Select-String -Path $claudeMd -Pattern '^## Staying Responsive').Count)"
+"Lines naming frantic:generic: $(@(Select-String -Path $claudeMd -Pattern 'frantic:generic').Count)"
+"Leftover placeholder or optional comment: $(@(Select-String -Path $claudeMd -Pattern '<your watcher command>|<!-- Optional').Count)"
+$watcherLine = Select-String -Path $claudeMd -Pattern 'Its watcher command is'
+if ($watcherLine) { $watcherLine.Line } else { "No dashboard bullet" }
+```
+
+Codex:
+
+```sh
+ls ~/.codex/skills ~/.codex/tools ~/.codex/agents/frantic_*.toml
+grep -rnE 'skills/frantic|/frantic([^:/a-z_-]|$)' ~/.codex/skills/code ~/.codex/skills/generic ~/.codex/tools
+case $? in 0) echo "Old frantic references found: show them to the user" ;; 1) echo "No old frantic references" ;; *) echo "grep failed: see the error above"; false ;; esac
+```
+
+```powershell
+Get-ChildItem "$HOME\.codex\skills", "$HOME\.codex\tools", "$HOME\.codex\agents\frantic_*.toml" | ForEach-Object FullName
+$oldReferences = Get-ChildItem -Recurse -File "$HOME\.codex\skills\code", "$HOME\.codex\skills\generic", "$HOME\.codex\tools" | Select-String -Pattern 'skills/frantic|/frantic([^:/a-z_-]|$)'
+if ($oldReferences) { $oldReferences; "Old frantic references found: show them to the user" } else { "No old frantic references" }
+```
+
+Check:
+
+- No `frantic` folder under either `skills` folder, and the search prints `No old frantic references`. The kit's own files have no such references, so a hit is in the user's own text (for example, another section of `CLAUDE.md`): show it to the user and let them decide; do not edit it. The PowerShell search also covers the user's other agent files and ignores case, so it may show more.
+- `Staying Responsive headings: 1`, `Lines naming frantic:generic` at least 1, and `Leftover placeholder or optional comment: 0`.
+- The dashboard line follows the rule from step 4: if the old block had a filled-in watcher command, the printed bullet names that same command; otherwise it prints `No dashboard bullet`.
+- The new block is not a byte copy of `templates/CLAUDE.md.snippet`: it differs from it only by the deleted comment line, the dashboard bullet (deleted, or filled in with the user's command) and the pending-decisions path if the user had their own.
+
+Then tell the user:
+
+- the backup folder path, and that copying its files back undoes the run;
+- to start a fresh session (CLAUDE.md changes need one), type `/` and look for `code`, `generic` and `task-list`, then try `/code` on a small coding task and `/generic` on a small research or writing task;
+- for Codex, to start a new Codex session and confirm the code and generic skills and the three `frantic_*` agents are listed.
+
+## Plugin installs
+
+The plugin needs none of steps 2-8: its SessionStart hook supplies the main-thread rules and its skills use the plugin's own `tools/` folder. Update it with `claude plugin update frantic@frantic`, then start a new session or run `/reload-plugins`. The skills are then `/frantic:code`, `/frantic:generic` and `/frantic:task-list`. Still create the pending-decisions file as step 7 shows. Our managed settings block the plugin route; see [core.md](core.md#plugin-install-not-available-under-our-managed-settings).
+
+Keep only one install. If step 1 found both the plugin and by-hand copies, ask the user which to keep. To keep the by-hand copy, run `claude plugin disable frantic@frantic`. To keep the plugin, back up as in step 2, then, with the user's yes, delete the by-hand skill folders and agent files and remove the `## Staying Responsive` block from `~/.claude/CLAUDE.md`.
+
+Learnings under a plugin install currently live in the plugin's cached folder and do not survive updates. The code skill reads its global learnings from `${CLAUDE_SKILL_DIR}/learnings.md`. For a plugin, that is inside `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/` (here `~/.claude/plugins/cache/frantic/frantic/<version>/skills/code/learnings.md`). Claude Code's docs say not to write state there, and each update installs a new version folder. So before `claude plugin update`, copy that `learnings.md` to a safe place, and after the update merge it into the new version folder's `skills/code/learnings.md` with step 6's `merge-learnings.py`. A fix is planned. The documented place for plugin state that survives updates is `${CLAUDE_PLUGIN_DATA}` (`~/.claude/plugins/data/<id>/`), which is deleted on uninstall unless you pass `--keep-data`.
