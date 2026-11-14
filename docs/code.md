@@ -8,12 +8,13 @@ Invoke it as `/code` (installed by hand) or `/frantic:code` (plugin). The main-t
 
 You describe the change; the skill plans it, farms it out and brings it back reviewed, while the main conversation stays free for you to keep talking. Accuracy comes first, ahead of speed and token cost.
 
-- **You decide the behaviour.** Before any code, a spec writer turns your request into numbered rules. Anything users or security would notice waits for your yes, and a vague request comes back as a question instead of a guess.
-- **Parallel work without collisions.** The change is split into parts that run in the background, and every file has one owner, so helpers never overwrite each other. You can add or correct instructions mid-run.
-- **Codex does the grunt work.** When the Codex CLI is available, implementation and mechanical edits go to Codex; Claude keeps the spec, the review and the final check.
-- **Reviewed before it reaches you.** The finished change is committed locally and checked against the spec, with the full test suite run on the same snapshot. A security fix counts as done only when tests with real attack payloads pass.
-- **Nothing lost if the session ends.** Progress is checkpointed during a run, and an end-of-day handoff lets the next session pick up where you left off ([core.md, Handoffs](core.md#handoffs)).
-- **Decisions don't get buried.** Everything waiting on you goes to one pending-decisions list, which the [task-list skill](task-list.md) shows on request.
+- Before any code, a spec writer turns your request into numbered rules. Anything users or security would notice waits for your yes, and a vague request comes back to you as a question.
+- The change is split into parts that run in the background, and every file has one owner, so helpers never overwrite each other. You can add or correct instructions mid-run.
+- When the Codex CLI is available, implementation and mechanical edits go to Codex; Claude keeps the spec, the review and the final check.
+- Prose written to a file or sent, such as docs, READMEs, PR descriptions and commit bodies, gets a last [humanizer](humanizer.md) pass under the main-thread rules; the code skill adds only its own step, that for files in the change the pass comes before the tree is frozen for review, and its Codex version carries a copy of the rule.
+- The finished change is committed locally and checked against the spec, with the full test suite run on the same snapshot. A security fix counts as done only when tests with real attack payloads pass.
+- Progress is checkpointed during a run, and an end-of-day handoff lets the next session pick up where you left off ([core.md, Handoffs](core.md#handoffs)).
+- Everything waiting on you goes to one pending-decisions list, which the [task-list skill](task-list.md) shows on request.
 
 ## The lifecycle
 

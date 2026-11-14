@@ -29,15 +29,15 @@ No clone yet: clone it (same command in sh and PowerShell).
 git clone <repo-url> frantic
 ```
 
-Check: `frantic/skills/code/SKILL.md`, `frantic/skills/generic/SKILL.md` and `frantic/templates/CLAUDE.md.snippet` exist.
+Check: `frantic/skills/code/SKILL.md`, `frantic/skills/generic/SKILL.md`, `frantic/skills/humanizer/SKILL.md` and `frantic/templates/CLAUDE.md.snippet` exist.
 
 ## 1. Detect what is installed
 
 ```sh
-for p in ~/.claude/skills/frantic ~/.claude/skills/code ~/.claude/skills/generic ~/.claude/skills/task-list \
+for p in ~/.claude/skills/frantic ~/.claude/skills/code ~/.claude/skills/generic ~/.claude/skills/task-list ~/.claude/skills/humanizer \
   ~/.claude/agents/spec-writer.md ~/.claude/agents/implementer.md ~/.claude/agents/reviewer.md \
   ~/.claude/tools ~/.claude/hooks/compaction-handoff.md ~/.claude/CLAUDE.md ~/.claude/pending-decisions.md \
-  ~/.codex/skills/frantic ~/.codex/skills/code ~/.codex/skills/generic ~/.codex/tools; do
+  ~/.codex/skills/frantic ~/.codex/skills/code ~/.codex/skills/generic ~/.codex/skills/humanizer ~/.codex/tools; do
   if [ -e "$p" ]; then echo "present $p"; else echo "absent  $p"; fi
 done
 ls ~/.codex/agents/frantic_*.toml 2>/dev/null || echo "absent  ~/.codex/agents/frantic_*.toml"
@@ -49,9 +49,9 @@ else echo "claude CLI not on PATH: ask the user whether the frantic plugin is in
 ```
 
 ```powershell
-foreach ($p in "skills\frantic", "skills\code", "skills\generic", "skills\task-list", "agents\spec-writer.md", "agents\implementer.md", "agents\reviewer.md", "tools", "hooks\compaction-handoff.md", "CLAUDE.md", "pending-decisions.md") {
+foreach ($p in "skills\frantic", "skills\code", "skills\generic", "skills\task-list", "skills\humanizer", "agents\spec-writer.md", "agents\implementer.md", "agents\reviewer.md", "tools", "hooks\compaction-handoff.md", "CLAUDE.md", "pending-decisions.md") {
   if (Test-Path "$HOME\.claude\$p") { "present ~\.claude\$p" } else { "absent  ~\.claude\$p" } }
-foreach ($p in "skills\frantic", "skills\code", "skills\generic", "tools") {
+foreach ($p in "skills\frantic", "skills\code", "skills\generic", "skills\humanizer", "tools") {
   if (Test-Path "$HOME\.codex\$p") { "present ~\.codex\$p" } else { "absent  ~\.codex\$p" } }
 $codexAgents = Get-ChildItem "$HOME\.codex\agents\frantic_*.toml" -ErrorAction SilentlyContinue
 if ($codexAgents) { $codexAgents | ForEach-Object FullName } else { "absent  ~\.codex\agents\frantic_*.toml" }
@@ -65,6 +65,7 @@ Tell the user what you found, in one line per item:
 - `skills/frantic` present: an old install; this run is an upgrade.
 - `skills/code` present: a newer by-hand install; this run reinstalls it.
 - Neither present: a fresh install; steps 3 and 6 have nothing to do.
+- `skills/humanizer` present on either side: step 5 replaces it with the kit's pinned copy, and step 2 backs it up. If it is the user's own copy, for example one installed from upstream, say so and let them decide before step 4.
 - More than one `## Staying Responsive` line in `CLAUDE.md`: stop and ask the user which block is theirs.
 - `claude plugin details frantic` reports the plugin as installed: read [Plugin installs](#plugin-installs) with the user before going on. Running a by-hand copy and the plugin together duplicates the rules.
 
@@ -73,12 +74,12 @@ Tell the user what you found, in one line per item:
 ```sh
 backup=~/.claude/backups/frantic-install-$(date +%Y%m%d-%H%M%S)
 mkdir -p "$backup/claude/skills" "$backup/claude/agents" "$backup/claude/hooks" "$backup/codex/skills" "$backup/codex/agents"
-for d in frantic code generic task-list; do [ -d ~/.claude/skills/$d ] && cp -R ~/.claude/skills/$d "$backup/claude/skills/"; done
+for d in frantic code generic task-list humanizer; do [ -d ~/.claude/skills/$d ] && cp -R ~/.claude/skills/$d "$backup/claude/skills/"; done
 for f in spec-writer implementer reviewer; do [ -f ~/.claude/agents/$f.md ] && cp ~/.claude/agents/$f.md "$backup/claude/agents/"; done
 [ -d ~/.claude/tools ] && cp -R ~/.claude/tools "$backup/claude/"
 [ -f ~/.claude/hooks/compaction-handoff.md ] && cp ~/.claude/hooks/compaction-handoff.md "$backup/claude/hooks/"
 [ -f ~/.claude/CLAUDE.md ] && cp ~/.claude/CLAUDE.md "$backup/claude/"
-for d in frantic code generic; do [ -d ~/.codex/skills/$d ] && cp -R ~/.codex/skills/$d "$backup/codex/skills/"; done
+for d in frantic code generic humanizer; do [ -d ~/.codex/skills/$d ] && cp -R ~/.codex/skills/$d "$backup/codex/skills/"; done
 for f in ~/.codex/agents/frantic_*.toml; do [ -f "$f" ] && cp "$f" "$backup/codex/agents/"; done
 [ -d ~/.codex/tools ] && cp -R ~/.codex/tools "$backup/codex/"
 echo "Backup folder: $backup"; find "$backup" -type f | sort
@@ -87,12 +88,12 @@ echo "Backup folder: $backup"; find "$backup" -type f | sort
 ```powershell
 $backup = "$HOME\.claude\backups\frantic-install-$(Get-Date -Format yyyyMMdd-HHmmss)"
 New-Item -ItemType Directory -Force "$backup\claude\skills", "$backup\claude\agents", "$backup\claude\hooks", "$backup\codex\skills", "$backup\codex\agents" | Out-Null
-foreach ($d in "frantic", "code", "generic", "task-list") { if (Test-Path "$HOME\.claude\skills\$d") { Copy-Item -Recurse "$HOME\.claude\skills\$d" "$backup\claude\skills\" } }
+foreach ($d in "frantic", "code", "generic", "task-list", "humanizer") { if (Test-Path "$HOME\.claude\skills\$d") { Copy-Item -Recurse "$HOME\.claude\skills\$d" "$backup\claude\skills\" } }
 foreach ($f in "spec-writer", "implementer", "reviewer") { if (Test-Path "$HOME\.claude\agents\$f.md") { Copy-Item "$HOME\.claude\agents\$f.md" "$backup\claude\agents\" } }
 if (Test-Path "$HOME\.claude\tools") { Copy-Item -Recurse "$HOME\.claude\tools" "$backup\claude\" }
 if (Test-Path "$HOME\.claude\hooks\compaction-handoff.md") { Copy-Item "$HOME\.claude\hooks\compaction-handoff.md" "$backup\claude\hooks\" }
 if (Test-Path "$HOME\.claude\CLAUDE.md") { Copy-Item "$HOME\.claude\CLAUDE.md" "$backup\claude\" }
-foreach ($d in "frantic", "code", "generic") { if (Test-Path "$HOME\.codex\skills\$d") { Copy-Item -Recurse "$HOME\.codex\skills\$d" "$backup\codex\skills\" } }
+foreach ($d in "frantic", "code", "generic", "humanizer") { if (Test-Path "$HOME\.codex\skills\$d") { Copy-Item -Recurse "$HOME\.codex\skills\$d" "$backup\codex\skills\" } }
 Get-ChildItem "$HOME\.codex\agents\frantic_*.toml" -ErrorAction SilentlyContinue | Copy-Item -Destination "$backup\codex\agents\"
 if (Test-Path "$HOME\.codex\tools") { Copy-Item -Recurse "$HOME\.codex\tools" "$backup\codex\" }
 "Backup folder: $backup"; Get-ChildItem -Recurse -File $backup | ForEach-Object FullName
@@ -249,7 +250,7 @@ Exit code 1 from `git diff` alone does not prove the diff ran: git also exits 1 
 
 Then ask one yes/no question that lists exactly:
 
-- the folders step 5 deletes, from those step 1 found: `~/.claude/skills/frantic`, `code`, `generic` and `task-list`, and `~/.codex/skills/frantic`, `code` and `generic` (all backed up in step 2);
+- the folders step 5 deletes, from those step 1 found: `~/.claude/skills/frantic`, `code`, `generic`, `task-list` and `humanizer`, and `~/.codex/skills/frantic`, `code`, `generic` and `humanizer` (all backed up in step 2);
 - the files step 5 overwrites: the three agent files, the kit's scripts in `~/.claude/tools/` and `~/.codex/tools/`, the Codex `frantic_*.toml` agents, and `~/.claude/hooks/compaction-handoff.md` if present;
 - the `CLAUDE.md` diff above;
 - that `~/.claude/projects/` and `~/.codex/frantic/` are not touched.
@@ -261,9 +262,9 @@ Without a yes, stop here. Nothing has changed yet except the backup folder.
 Claude:
 
 ```sh
-rm -rf ~/.claude/skills/frantic ~/.claude/skills/code ~/.claude/skills/generic ~/.claude/skills/task-list
+rm -rf ~/.claude/skills/frantic ~/.claude/skills/code ~/.claude/skills/generic ~/.claude/skills/task-list ~/.claude/skills/humanizer
 mkdir -p ~/.claude/skills ~/.claude/agents ~/.claude/tools
-cp -R frantic/skills/code frantic/skills/generic frantic/skills/task-list ~/.claude/skills/
+cp -R frantic/skills/code frantic/skills/generic frantic/skills/task-list frantic/skills/humanizer ~/.claude/skills/
 cp frantic/agents/*.md ~/.claude/agents/
 find frantic/tools -maxdepth 1 -type f ! -name 'test_*.py' -exec cp {} ~/.claude/tools/ \;
 if [ -f ~/.claude/hooks/compaction-handoff.md ]; then cp frantic/hooks/compaction-handoff.md ~/.claude/hooks/ && echo "Updated the compaction hook"
@@ -271,9 +272,9 @@ else echo "No compaction hook installed: nothing to update"; fi
 ```
 
 ```powershell
-foreach ($d in "frantic", "code", "generic", "task-list") { if (Test-Path "$HOME\.claude\skills\$d") { Remove-Item -Recurse -Force -Confirm:$false "$HOME\.claude\skills\$d" } }
+foreach ($d in "frantic", "code", "generic", "task-list", "humanizer") { if (Test-Path "$HOME\.claude\skills\$d") { Remove-Item -Recurse -Force -Confirm:$false "$HOME\.claude\skills\$d" } }
 New-Item -ItemType Directory -Force "$HOME\.claude\skills", "$HOME\.claude\agents", "$HOME\.claude\tools" | Out-Null
-Copy-Item -Recurse frantic\skills\code, frantic\skills\generic, frantic\skills\task-list "$HOME\.claude\skills\"
+Copy-Item -Recurse frantic\skills\code, frantic\skills\generic, frantic\skills\task-list, frantic\skills\humanizer "$HOME\.claude\skills\"
 Copy-Item frantic\agents\*.md "$HOME\.claude\agents\"
 Get-ChildItem frantic\tools -File | Where-Object Name -notlike 'test_*.py' | Copy-Item -Destination "$HOME\.claude\tools\"
 if (Test-Path "$HOME\.claude\hooks\compaction-handoff.md") { Copy-Item frantic\hooks\compaction-handoff.md "$HOME\.claude\hooks\"; "Updated the compaction hook" } else { "No compaction hook installed: nothing to update" }
@@ -282,22 +283,22 @@ if (Test-Path "$HOME\.claude\hooks\compaction-handoff.md") { Copy-Item frantic\h
 Codex:
 
 ```sh
-rm -rf ~/.codex/skills/frantic ~/.codex/skills/code ~/.codex/skills/generic
+rm -rf ~/.codex/skills/frantic ~/.codex/skills/code ~/.codex/skills/generic ~/.codex/skills/humanizer
 mkdir -p ~/.codex/skills ~/.codex/agents ~/.codex/tools
-cp -R frantic/codex/skills/code frantic/codex/skills/generic ~/.codex/skills/
+cp -R frantic/codex/skills/code frantic/codex/skills/generic frantic/codex/skills/humanizer ~/.codex/skills/
 cp frantic/codex/agents/*.toml ~/.codex/agents/
 find frantic/tools -maxdepth 1 -type f ! -name 'test_*.py' -exec cp {} ~/.codex/tools/ \;
 ```
 
 ```powershell
-foreach ($d in "frantic", "code", "generic") { if (Test-Path "$HOME\.codex\skills\$d") { Remove-Item -Recurse -Force -Confirm:$false "$HOME\.codex\skills\$d" } }
+foreach ($d in "frantic", "code", "generic", "humanizer") { if (Test-Path "$HOME\.codex\skills\$d") { Remove-Item -Recurse -Force -Confirm:$false "$HOME\.codex\skills\$d" } }
 New-Item -ItemType Directory -Force "$HOME\.codex\skills", "$HOME\.codex\agents", "$HOME\.codex\tools" | Out-Null
-Copy-Item -Recurse frantic\codex\skills\code, frantic\codex\skills\generic "$HOME\.codex\skills\"
+Copy-Item -Recurse frantic\codex\skills\code, frantic\codex\skills\generic, frantic\codex\skills\humanizer "$HOME\.codex\skills\"
 Copy-Item frantic\codex\agents\*.toml "$HOME\.codex\agents\"
 Get-ChildItem frantic\tools -File | Where-Object Name -notlike 'test_*.py' | Copy-Item -Destination "$HOME\.codex\tools\"
 ```
 
-Check: `~/.claude/skills/frantic` and `~/.codex/skills/frantic` are gone; `code`, `generic` and `task-list` (Codex: `code` and `generic`) each contain a `SKILL.md`; the tools folders hold `check_specs.py`, `frantic_metrics.py` and `README.md` and no `test_*.py`.
+Check: `~/.claude/skills/frantic` and `~/.codex/skills/frantic` are gone; `code`, `generic`, `task-list` and `humanizer` (Codex: `code`, `generic` and `humanizer`) each contain a `SKILL.md`; the tools folders hold `check_specs.py`, `frantic_metrics.py` and `README.md` and no `test_*.py`.
 
 The Codex reviewer also needs the `$review-agent` skill, which this repo does not bundle; see [core.md step 8](core.md#8-the-codex-side-port-optional).
 
@@ -350,9 +351,19 @@ grep -rnE 'skills/frantic|/frantic([^:/a-z_-]|$)' ~/.claude/skills/code ~/.claud
 case $? in 0) echo "Old frantic references found: show them to the user" ;; 1) echo "No old frantic references" ;; *) echo "error: grep failed: see the error above"; false ;; esac
 ```
 
+In sh, run the humanizer check as its own block, so a mismatch is its exit code:
+
+```sh
+if cmp -s frantic/skills/humanizer/SKILL.md ~/.claude/skills/humanizer/SKILL.md; then echo "Humanizer matches the clone"
+else echo "error: ~/.claude/skills/humanizer/SKILL.md is missing or differs from the clone"; false; fi
+```
+
 ```powershell
 Get-ChildItem "$HOME\.claude\skills", "$HOME\.claude\tools" | ForEach-Object FullName
 Get-ChildItem "$HOME\.claude\agents\spec-writer.md", "$HOME\.claude\agents\implementer.md", "$HOME\.claude\agents\reviewer.md" | ForEach-Object FullName
+$humanizerHashes = Get-FileHash frantic\skills\humanizer\SKILL.md, "$HOME\.claude\skills\humanizer\SKILL.md" -ErrorAction SilentlyContinue
+if (@($humanizerHashes).Count -eq 2 -and $humanizerHashes[0].Hash -eq $humanizerHashes[1].Hash) { "Humanizer matches the clone" } else { throw "error: ~\.claude\skills\humanizer\SKILL.md is missing or differs from the clone" }
+$global:LASTEXITCODE = 0
 $claudeMd = "$HOME\.claude\CLAUDE.md"
 "Staying Responsive headings: $(@(Select-String -Path $claudeMd -Pattern '^## Staying Responsive').Count)"
 "Lines naming frantic:generic: $(@(Select-String -Path $claudeMd -Pattern 'frantic:generic').Count)"
@@ -374,8 +385,18 @@ grep -rnE 'skills/frantic|/frantic([^:/a-z_-]|$)' ~/.codex/skills/code ~/.codex/
 case $? in 0) echo "Old frantic references found: show them to the user" ;; 1) echo "No old frantic references" ;; *) echo "error: grep failed: see the error above"; false ;; esac
 ```
 
+In sh, again as its own block:
+
+```sh
+if cmp -s frantic/codex/skills/humanizer/SKILL.md ~/.codex/skills/humanizer/SKILL.md; then echo "Humanizer matches the clone"
+else echo "error: ~/.codex/skills/humanizer/SKILL.md is missing or differs from the clone"; false; fi
+```
+
 ```powershell
 Get-ChildItem "$HOME\.codex\skills", "$HOME\.codex\tools", "$HOME\.codex\agents\frantic_*.toml" | ForEach-Object FullName
+$humanizerHashes = Get-FileHash frantic\codex\skills\humanizer\SKILL.md, "$HOME\.codex\skills\humanizer\SKILL.md" -ErrorAction SilentlyContinue
+if (@($humanizerHashes).Count -eq 2 -and $humanizerHashes[0].Hash -eq $humanizerHashes[1].Hash) { "Humanizer matches the clone" } else { throw "error: ~\.codex\skills\humanizer\SKILL.md is missing or differs from the clone" }
+$global:LASTEXITCODE = 0
 $searchPaths = "$HOME\.codex\skills\code", "$HOME\.codex\skills\generic", "$HOME\.codex\tools"
 $missingPaths = @($searchPaths | Where-Object { -not (Test-Path $_) })
 if ($missingPaths) { throw "error: not found: $($missingPaths -join ', ')" }
@@ -385,6 +406,7 @@ if ($searchErrors) { throw "error: search failed: see the error above" } elseif 
 
 Check:
 
+- Each side you installed prints `Humanizer matches the clone`.
 - No `frantic` folder under either `skills` folder, and the search prints `No old frantic references`. The kit's own files have no such references, so a hit is in the user's own text (for example, another section of `CLAUDE.md`): show it to the user and let them decide; do not edit it. The PowerShell search also covers the user's other agent files and ignores case, so it may show more.
 - `Staying Responsive headings: 1`, `Lines naming frantic:generic` at least 1, and `Leftover placeholder or optional comment: 0`.
 - The dashboard line follows the rule from step 4: if the old block had a filled-in watcher command, the printed bullet names that same command; otherwise it prints `No dashboard bullet`.
@@ -393,12 +415,12 @@ Check:
 Then tell the user:
 
 - the backup folder path, and that copying its files back undoes the run;
-- to start a fresh session (CLAUDE.md changes need one), type `/` and look for `code`, `generic` and `task-list`, then try `/code` on a small coding task and `/generic` on a small research or writing task;
-- for Codex, to start a new Codex session and confirm the code and generic skills and the three `frantic_*` agents are listed.
+- to start a fresh session (CLAUDE.md changes need one), type `/` and look for `code`, `generic`, `task-list` and `humanizer`, then try `/code` on a small coding task and `/generic` on a small research or writing task;
+- for Codex, to start a new Codex session and confirm the code, generic and humanizer skills and the three `frantic_*` agents are listed.
 
 ## Plugin installs
 
-The plugin needs none of steps 2-8: its SessionStart hook supplies the main-thread rules and its skills use the plugin's own `tools/` folder. Update it with `claude plugin update frantic@frantic`, then start a new session or run `/reload-plugins`. The skills are then `/frantic:code`, `/frantic:generic` and `/frantic:task-list`. Still create the pending-decisions file as step 7 shows. Our managed settings block the plugin route; see [core.md](core.md#plugin-install-not-available-under-our-managed-settings).
+The plugin needs none of steps 2-8: its SessionStart hook supplies the main-thread rules and its skills use the plugin's own `tools/` folder. Update it with `claude plugin update frantic@frantic`, then start a new session or run `/reload-plugins`. The skills are then `/frantic:code`, `/frantic:generic`, `/frantic:task-list` and `/frantic:humanizer`. Still create the pending-decisions file as step 7 shows. Our managed settings block the plugin route; see [core.md](core.md#plugin-install-not-available-under-our-managed-settings).
 
 Keep only one install. If step 1 found both the plugin and by-hand copies, ask the user which to keep. To keep the by-hand copy, run `claude plugin disable frantic@frantic`. To keep the plugin, back up as in step 2, then, with the user's yes, delete the by-hand skill folders and agent files and remove the `## Staying Responsive` block from `~/.claude/CLAUDE.md`. That deletes the by-hand `~/.claude/skills/code/learnings.md`, so tell the user its entries now exist only in the backup, at `<backup>/claude/skills/code/learnings.md`, and to keep that backup until those entries are merged into the plugin's learnings file (below).
 

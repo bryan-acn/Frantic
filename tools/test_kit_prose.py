@@ -185,7 +185,7 @@ def test_cli_timeout_includes_reporting_margin(relative_path):
 
 
 def test_claude_skill_stays_within_word_budget():
-    assert len(read_prose(SKILLS[0]).split()) <= 3716
+    assert len(read_prose(SKILLS[0]).split()) <= 3742
 
 
 def test_critic_timeouts_include_reporting_margin():
@@ -283,7 +283,7 @@ def test_reviewer_effort_precedence_is_explicitly_assumed():
 
 
 def test_codex_skill_stays_within_word_budget():
-    assert len(read_prose(SKILLS[1]).split()) <= 3330
+    assert len(read_prose(SKILLS[1]).split()) <= 3394
 
 
 @pytest.mark.parametrize("relative_path", GENERIC_SKILLS)
@@ -455,3 +455,117 @@ def test_no_doc_says_plugin_learnings_are_lost_on_update():
         assert "${CLAUDE_PLUGIN_DATA}/learnings.md" in prose
         assert "--keep-data" in prose
         assert "checked against Claude Code's plugin docs only" in prose
+
+
+def humanizer_rule_line(relative_path):
+    rule_lines = [line for line in read_prose(relative_path).splitlines() if line.startswith("- Humanizer ")]
+    assert len(rule_lines) == 1, relative_path
+    return rule_lines[0]
+
+
+HUMANIZER_NEVER_CHANGES = "must never change facts, numbers, rule IDs, code, commands, paths or quoted text"
+HUMANIZER_EXCLUSIONS = ("chat replies", "helper briefs", "numbered spec rules", "handoffs", "the ledger", "learnings.md")
+CODEX_HELPER_HUMANIZER_PATH = "Codex helpers read `${CLAUDE_SKILL_DIR}/../humanizer/SKILL.md` by absolute path."
+CLAUDE_SKILL_HUMANIZER_LINES = {
+    SKILLS[0]: (
+        "- Humanizer (main-thread rules): prose in the change is humanized before the tree is frozen for review. "
+        + CODEX_HELPER_HUMANIZER_PATH
+    ),
+    GENERIC_SKILLS[0]: (
+        "- Humanizer (main-thread rules) runs before section 6's checks; a wordsmithing request goes straight to "
+        "humanizer, then section 6's writing check. " + CODEX_HELPER_HUMANIZER_PATH
+    ),
+}
+
+
+def test_main_thread_rules_carry_the_humanizer_rule_once_and_identically():
+    rule_lines = [humanizer_rule_line(relative_path) for relative_path in STARTUP_RULES]
+    assert rule_lines[0] == rule_lines[1]
+    rule_line = rule_lines[0]
+    assert rule_line.startswith("- Humanizer covers prose written to a file or sent")
+    assert "(docs, READMEs, PR descriptions, commit bodies, deliverables, spec prose around numbered rules)" in rule_line
+    assert HUMANIZER_NEVER_CHANGES in rule_line
+    assert "Whoever writes such prose applies it as the last step" in rule_line
+    assert "the main thread names it in every brief for such prose" in rule_line
+    assert "Claude helpers invoke `frantic:humanizer` (plugin) or `humanizer` (by hand)" in rule_line
+    assert "${CLAUDE_SKILL_DIR}" not in rule_line
+
+
+@pytest.mark.parametrize("relative_path", (*STARTUP_RULES, SKILLS[1], GENERIC_SKILLS[1]))
+def test_humanizer_exclusions_include_handoffs_ledger_and_learnings(relative_path):
+    exclusions = humanizer_rule_line(relative_path).split("; never ", 1)[1].split(". It must never", 1)[0]
+    for excluded_item in HUMANIZER_EXCLUSIONS:
+        assert excluded_item in exclusions, excluded_item
+
+
+@pytest.mark.parametrize("relative_path", tuple(CLAUDE_SKILL_HUMANIZER_LINES))
+def test_claude_skills_keep_only_their_own_humanizer_line(relative_path):
+    prose = read_prose(relative_path)
+    assert humanizer_rule_line(relative_path) == CLAUDE_SKILL_HUMANIZER_LINES[relative_path]
+    for long_rule_part in (HUMANIZER_NEVER_CHANGES, "never on chat replies", "frantic:humanizer", "Humanizer runs last"):
+        assert long_rule_part not in prose, long_rule_part
+
+
+def test_codex_code_skill_carries_the_full_humanizer_rule_without_pointing_at_generic():
+    rule_line = humanizer_rule_line(SKILLS[1])
+    assert rule_line.startswith("- Humanizer runs last on prose written to a file or sent")
+    assert "generic/SKILL.md" not in rule_line
+    assert HUMANIZER_NEVER_CHANGES in rule_line
+    assert "the writer reads `~/.codex/skills/humanizer/SKILL.md` and follows it." in rule_line
+
+
+def test_codex_generic_humanizes_before_verifier_and_routes_wordsmithing():
+    rule_line = humanizer_rule_line(GENERIC_SKILLS[1])
+    assert rule_line.startswith("- Humanizer runs last, before section 6's checks, on prose written to a file or sent")
+    assert "(docs, READMEs, PR descriptions, commit bodies, deliverables, spec prose around numbered rules)" in rule_line
+    assert "never on chat replies, helper briefs, numbered spec rules, handoffs, the ledger or learnings.md" in rule_line
+    assert HUMANIZER_NEVER_CHANGES in rule_line
+    assert "the writer reads `~/.codex/skills/humanizer/SKILL.md` and follows it." in rule_line
+    assert rule_line.endswith("A wordsmithing request goes straight to humanizer, then section 6's writing check.")
+
+
+def test_readme_and_docs_list_humanizer():
+    readme = read_prose("README.md")
+    assert "It has four skills:" in readme
+    assert "- **humanizer**, which rewrites AI-sounding prose without changing what it says." in readme
+    assert "| [docs/humanizer.md](docs/humanizer.md) |" in readme
+    assert "frantic/skills/task-list frantic/skills/humanizer ~/.claude/skills/" in readme
+    core = read_prose("docs/core.md")
+    assert "| Humanizer skill | [skills/humanizer/](../skills/humanizer/) |" in core
+    assert "The skills `code`, `generic`, `task-list` and `humanizer` go in `~/.claude/skills/`" in core
+    assert "The skills `code`, `generic` and `humanizer` go in `~/.codex/skills/`" in core
+    assert "Remove the four installed Claude skill folders (`code`, `generic`, `task-list`, `humanizer`)" in core
+    assert "`~/.codex/skills/humanizer/`" in core
+    humanizer_doc = read_prose("docs/humanizer.md")
+    for required in (
+        "b48c832f0f809c1b5658edbb838c2521b72f2413",
+        "edits.patch",
+        "PROVENANCE.md",
+        "tools/test_humanizer_vendor.py",
+        "core.hooksPath=/dev/null",
+        "Never execute anything from the clone",
+        "MIT-licensed, Copyright (c) 2025 Siqi Chen",
+        "must never change facts, numbers, rule IDs, code, commands, paths or quoted text",
+    ):
+        assert required in humanizer_doc, required
+
+
+def test_install_copies_humanizer_in_both_shells():
+    install = read_prose("docs/install.md")
+    for install_line in (
+        "cp -R frantic/skills/code frantic/skills/generic frantic/skills/task-list frantic/skills/humanizer ~/.claude/skills/",
+        "cp -R frantic/codex/skills/code frantic/codex/skills/generic frantic/codex/skills/humanizer ~/.codex/skills/",
+        'Copy-Item -Recurse frantic\\skills\\code, frantic\\skills\\generic, frantic\\skills\\task-list, frantic\\skills\\humanizer "$HOME\\.claude\\skills\\"',
+        'Copy-Item -Recurse frantic\\codex\\skills\\code, frantic\\codex\\skills\\generic, frantic\\codex\\skills\\humanizer "$HOME\\.codex\\skills\\"',
+        "rm -rf ~/.claude/skills/frantic ~/.claude/skills/code ~/.claude/skills/generic ~/.claude/skills/task-list ~/.claude/skills/humanizer",
+        "rm -rf ~/.codex/skills/frantic ~/.codex/skills/code ~/.codex/skills/generic ~/.codex/skills/humanizer",
+        'foreach ($d in "frantic", "code", "generic", "task-list", "humanizer") { if (Test-Path "$HOME\\.claude\\skills\\$d") { Remove-Item',
+        'foreach ($d in "frantic", "code", "generic", "humanizer") { if (Test-Path "$HOME\\.codex\\skills\\$d") { Remove-Item',
+        "for d in frantic code generic task-list humanizer; do [ -d ~/.claude/skills/$d ] && cp -R",
+        "for d in frantic code generic humanizer; do [ -d ~/.codex/skills/$d ] && cp -R",
+        'foreach ($d in "frantic", "code", "generic", "task-list", "humanizer") { if (Test-Path "$HOME\\.claude\\skills\\$d") { Copy-Item',
+        'foreach ($d in "frantic", "code", "generic", "humanizer") { if (Test-Path "$HOME\\.codex\\skills\\$d") { Copy-Item',
+    ):
+        assert install.count(install_line) == 1, install_line
+    assert install.count('echo "Humanizer matches the clone"') == 2
+    assert install.count('{ "Humanizer matches the clone" }') == 2

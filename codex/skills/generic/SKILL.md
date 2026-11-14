@@ -14,6 +14,7 @@ Goals, in order: accuracy, even at higher wall-clock or token cost; the main thr
 - Never assume. If a request has more than one reasonable reading that would change the output, ask the user before briefing anyone. Quote the user's decisions verbatim in briefs; label your own guidance "my suggestion, change it if it gets in the way".
 - Before the first helper brief, read `~/.codex/skills/code/learnings.md` and the project's `~/.codex/frantic/<start-folder slug>/learnings.md` if present; follow the global file's recording and pruning rules.
 - Before writing an ad-hoc command, check `~/.codex/tools/README.md` for a script.
+- Humanizer runs last, before section 6's checks, on prose written to a file or sent (docs, READMEs, PR descriptions, commit bodies, deliverables, spec prose around numbered rules), by whoever writes it; never on chat replies, helper briefs, numbered spec rules, handoffs, the ledger or learnings.md. It must never change facts, numbers, rule IDs, code, commands, paths or quoted text. Briefs for such prose say so; the writer reads `~/.codex/skills/humanizer/SKILL.md` and follows it. A wordsmithing request goes straight to humanizer, then section 6's writing check.
 - Work that changes code, tests, specs or a code repo's docs: switch to the code skill before any code is written; this skill's outputs (research notes, drafts) become inputs to its spec writer.
 - No commit, push, send, post or publish unless the user asked for it in this session.
 

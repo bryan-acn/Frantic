@@ -26,6 +26,8 @@ It is not for code, tests, specs or a code repo's docs: those go to the [code sk
 
 Writing tasks add three steps: gather context first (audience, purpose, existing material and constraints), agree an outline and draft one section at a time, and run a reader test, where a fresh helper with none of the context reads the draft cold and reports what is unclear, missing or easy to misread.
 
+Generic runs [humanizer](humanizer.md) last, before the verify step, on prose it writes to a file or sends; a wordsmithing request goes straight to humanizer, then to the writing check.
+
 Every helper brief carries these rules: cite a source for every factual claim (a URL, a file path with line, or a document with page or section); mark a claim without one as unsourced; "not found" is a valid answer. Helpers write only their own output file. Nothing is committed, pushed, sent, posted or published unless you asked for it in that session.
 
 ## Codex helpers

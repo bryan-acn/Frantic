@@ -2,11 +2,12 @@
 
 Frantic is an orchestrator for Claude Code. You keep talking to the main conversation while background helpers do the work, and the results come back checked before you see them. It installs as a Claude Code plugin or by copying files, can hand grunt work to the Codex CLI, and includes a separate port for Codex as the main thread.
 
-It has three skills:
+It has four skills:
 
 - **code**, for code, tests, specs and a code repo's docs. A spec writer turns your request into numbered rules you approve, parallel helpers implement them with one owner per file, and a reviewer checks the committed result against the spec. See [docs/code.md](docs/code.md).
 - **generic**, for research, writing and editing documents. A brief replaces the spec, every factual claim cites a source, and a fresh verifier checks the load-bearing claims. It reads the code skill's shared files, so it needs code installed beside it. See [docs/generic.md](docs/generic.md).
 - **task-list**, which shows everything waiting on your decision as one numbered list you answer by number. See [docs/task-list.md](docs/task-list.md).
+- **humanizer**, which rewrites AI-sounding prose without changing what it says. It is a pinned copy of [blader/humanizer](https://github.com/blader/humanizer) with small accuracy edits. The main-thread rules run it last on prose written to a file or sent: docs, READMEs, PR descriptions, commit bodies and generic deliverables, but not chat replies, helper briefs, numbered spec rules, handoffs, the ledger or learnings.md. See [docs/humanizer.md](docs/humanizer.md).
 
 The main-thread rules pick the skill: code work loads code, research or writing loads generic, and a mixed task starts in generic and switches to code before any code is written. Accuracy comes first, ahead of speed and token cost.
 
@@ -23,7 +24,7 @@ License: TBD.
 ## When to skip it
 
 - Trivial edits, such as a typo or one doc line. Make them in the main thread with a focused check. Small code tasks that still need a helper get a light path ([docs/code.md](docs/code.md#when-its-worth-it)); small non-code tasks go to one generic helper.
-- Unclear goals. Explore first; a vague request comes back as a question rather than a guess anyway.
+- Unclear goals. Explore first; a vague request comes back as a question anyway.
 - Tight token budgets. It costs more tokens than a single thread.
 - Code outside git. The code skill needs a git repo and a feature branch for its baseline and review. The generic skill works in any folder.
 
@@ -56,19 +57,19 @@ claude plugin marketplace add <repo-url>
 claude plugin install frantic@frantic
 ```
 
-The skills are then `/frantic:code`, `/frantic:generic` and `/frantic:task-list`.
+The skills are then `/frantic:code`, `/frantic:generic`, `/frantic:task-list` and `/frantic:humanizer`.
 
 A fresh by-hand install, on macOS or Linux, looks like this. Check for existing folders first; these commands overwrite them.
 
 ```sh
 git clone <repo-url> frantic
 mkdir -p ~/.claude/skills ~/.claude/agents ~/.claude/tools
-cp -R frantic/skills/code frantic/skills/generic frantic/skills/task-list ~/.claude/skills/
+cp -R frantic/skills/code frantic/skills/generic frantic/skills/task-list frantic/skills/humanizer ~/.claude/skills/
 cp frantic/agents/*.md ~/.claude/agents/
 find frantic/tools -maxdepth 1 -type f ! -name 'test_*.py' -exec cp {} ~/.claude/tools/ \;
 ```
 
-Then append [templates/CLAUDE.md.snippet](templates/CLAUDE.md.snippet) to `~/.claude/CLAUDE.md`; with no dashboard, delete its `<!-- Optional` comment line and its `<your watcher command>` bullet. The skills are `/code`, `/generic` and `/task-list`.
+Then append [templates/CLAUDE.md.snippet](templates/CLAUDE.md.snippet) to `~/.claude/CLAUDE.md`; with no dashboard, delete its `<!-- Optional` comment line and its `<your watcher command>` bullet. The skills are `/code`, `/generic`, `/task-list` and `/humanizer`.
 
 Either way, create `~/.claude/pending-decisions.md` containing `# Pending decisions`, then start a new session.
 
@@ -83,3 +84,4 @@ Upgrading from the old `frantic` skill: follow [docs/install.md](docs/install.md
 | [docs/code.md](docs/code.md) | The code workflow, agents, Codex helpers and their safety rules, spec format and the spec checker |
 | [docs/generic.md](docs/generic.md) | The generic workflow: briefs, sourced claims, verification and the writing steps |
 | [docs/task-list.md](docs/task-list.md) | The pending-decisions list, its file format and the optional dashboard |
+| [docs/humanizer.md](docs/humanizer.md) | The humanizer skill: when the kit runs it, what it never changes, its provenance and how to update the pinned copy |

@@ -1,6 +1,6 @@
 # Frantic core: shared pieces and install
 
-This page covers what the code, generic and task-list skills share: the pieces and how they fit, install and upgrade, the ledger, handoffs, learnings, the self-improvement review and metrics. Skill-specific detail is in [code.md](code.md), [generic.md](generic.md) and [task-list.md](task-list.md).
+This page covers what the code, generic and task-list skills share: the pieces and how they fit, install and upgrade, the ledger, handoffs, learnings, the self-improvement review and metrics. Skill-specific detail is in [code.md](code.md), [generic.md](generic.md), [task-list.md](task-list.md) and [humanizer.md](humanizer.md).
 
 ## The pieces
 
@@ -11,11 +11,12 @@ This page covers what the code, generic and task-list skills share: the pieces a
 | Code skill | [skills/code/](../skills/code/) | Spec, delegation, integration, review, handoff and recovery for coding work |
 | Generic skill | [skills/generic/](../skills/generic/) | Brief, delegation, sourced claims and verification for research and writing |
 | Task-list skill | [skills/task-list/](../skills/task-list/) | Show pending decisions and apply answers |
+| Humanizer skill | [skills/humanizer/](../skills/humanizer/) | Pinned, edited copy of blader/humanizer that the main-thread rules run last on prose written to a file or sent |
 | Scripts | [tools/](../tools/) | Spec checker and metrics script; [tools/README.md](../tools/README.md) gives one usage line per script |
 | Project rules | [AGENTS.md snippet](../templates/AGENTS.md.snippet) | Specs, testing and review conventions |
 | Spec templates | [templates/docs/specs/](../templates/docs/specs/) | Format and worked example |
 | Hooks | [hooks/](../hooks/) | Plugin session rules and optional compaction checkpoint |
-| Codex port | [codex/](../codex/) | Code and generic skills and native agent definitions for Codex |
+| Codex port | [codex/](../codex/) | Code, generic and humanizer skills and native agent definitions for Codex |
 
 ## How the pieces fit
 
@@ -25,7 +26,7 @@ The generic skill keeps code's ledger, handoffs, learnings and self-review, and 
 
 The project snippets and checker are optional additions to individual repos. They make spec and validation conventions available outside Frantic too.
 
-By-hand names are `/code`, `/generic`, `/task-list`, `spec-writer`, `implementer` and `reviewer`. Plugin names are `/frantic:code`, `/frantic:generic`, `/frantic:task-list` and `frantic:spec-writer`, `frantic:implementer`, `frantic:reviewer`. To invoke a skill explicitly, type its command followed by the task. If a session delegates without loading a skill, use that command or remind it of the routing rule. These are model instructions, not mechanical enforcement.
+By-hand names are `/code`, `/generic`, `/task-list`, `/humanizer`, `spec-writer`, `implementer` and `reviewer`. Plugin names are `/frantic:code`, `/frantic:generic`, `/frantic:task-list`, `/frantic:humanizer` and `frantic:spec-writer`, `frantic:implementer`, `frantic:reviewer`. To invoke a skill explicitly, type its command followed by the task. If a session delegates without loading a skill, use that command or remind it of the routing rule. These are model instructions, not mechanical enforcement.
 
 ## Prerequisites
 
@@ -43,13 +44,13 @@ The earlier installation checks recorded per-call effort and the one-command plu
 
 ## Install by hand
 
-[install.md](install.md) is the install and upgrade guide: numbered steps, in sh and PowerShell, that your Claude or Codex session can read and follow for you. It detects what is installed, backs up everything it will touch, saves and merges your learnings, asks before deleting old folders or editing `~/.claude/CLAUDE.md`, and verifies the result. It never touches `~/.claude/projects/` or `~/.codex/frantic/`. The summary below says what each step installs.
+[install.md](install.md) is the install and upgrade guide: numbered steps, in sh and PowerShell, that your Claude or Codex session can read and follow for you. It detects what is installed, backs up everything it will touch, saves and merges your learnings, asks before deleting old folders or editing `~/.claude/CLAUDE.md`, and verifies the result. It never touches `~/.claude/projects/` or `~/.codex/frantic/`.
 
 Sections 1-3 below install the Claude kit; 4-6 add optional project conventions for the code skill; 7 verifies it. Section 8 installs the separate Codex port. These numbers are not install.md's step numbers. `~` means your home folder (`$HOME` in PowerShell).
 
 ### 1. The skills, agents and tools
 
-The skills `code`, `generic` and `task-list` go in `~/.claude/skills/`, the three agent files in `~/.claude/agents/`, and the `tools/` scripts without their `test_*.py` files in `~/.claude/tools/`. Common agent names such as `implementer` may clash with agents you already have, so compare custom copies by hand. Preserve new entries in the installed `code/learnings.md` before reinstalling; install.md does this for you.
+The skills `code`, `generic`, `task-list` and `humanizer` go in `~/.claude/skills/`, the three agent files in `~/.claude/agents/`, and the `tools/` scripts without their `test_*.py` files in `~/.claude/tools/`. Common agent names such as `implementer` may clash with agents you already have, so compare custom copies by hand. Preserve new entries in the installed `code/learnings.md` before reinstalling; install.md does this for you.
 
 For a shared project installation, copy those folders into `<repo>/.claude/skills/`, `<repo>/.claude/agents/` and `<repo>/.claude/tools/` instead and commit them. The tools folder must sit beside the skills folder, because the skills look for it at `../../tools/`.
 
@@ -118,15 +119,15 @@ Add the pre-commit hook and drift test under [Spec checker](code.md#spec-checker
 
 ### 7. Check it loaded
 
-Start a new session, type `/`, and look for `code`, `generic` and `task-list`. If the top-level skills directory was created after startup, use `/reload-skills`; CLAUDE.md changes still need a new session. Give it a nontrivial feature request: it should load code and use the spec writer, implementer and reviewer as applicable. A research or writing request should load generic.
+Start a new session, type `/`, and look for `code`, `generic`, `task-list` and `humanizer`. If the top-level skills directory was created after startup, use `/reload-skills`; CLAUDE.md changes still need a new session. Give it a nontrivial feature request: it should load code and use the spec writer, implementer and reviewer as applicable. A research or writing request should load generic.
 
 ### 8. The Codex-side port (optional)
 
-The port uses native Codex agents and handoffs under `~/.codex/frantic/`. It is maintained separately from the Claude kit. The skills `code` and `generic` go in `~/.codex/skills/`, the `frantic_*.toml` agents in `~/.codex/agents/`, and the `tools/` scripts without tests in `~/.codex/tools/`. Its generic skill reads `~/.codex/skills/code/`, so install code and generic together. [install.md](install.md) covers the Codex side too, including carrying learnings over from an old `~/.codex/skills/frantic`; it keeps `~/.codex/frantic/`, which still holds handoffs and project learnings.
+The port uses native Codex agents and handoffs under `~/.codex/frantic/`. It is maintained separately from the Claude kit. The skills `code`, `generic` and `humanizer` go in `~/.codex/skills/`, the `frantic_*.toml` agents in `~/.codex/agents/`, and the `tools/` scripts without tests in `~/.codex/tools/`. Its generic skill reads `~/.codex/skills/code/`, so install code and generic together. [install.md](install.md) covers the Codex side too, including carrying learnings over from an old `~/.codex/skills/frantic`; it keeps `~/.codex/frantic/`, which still holds handoffs and project learnings.
 
 The Codex reviewer requires the `$review-agent` skill. It is not bundled in this repo: install or enable it in your Codex environment and verify it is available before a run. If absent, the reviewer stops with `review skill missing`; the main thread tells the user why review did not run and reports the run unreviewed. See [the reviewer definition](../codex/agents/frantic_reviewer.toml).
 
-Confirm the code and generic skills and all three custom agents are available in your Codex session. Some versions ignore custom agent files at spawn, so the port also tells each helper to read its role file. Setup details and limits are in [the port reference](../codex/skills/code/references/limits.md).
+Confirm the code, generic and humanizer skills and all three custom agents are available in your Codex session. Some versions ignore custom agent files at spawn, so the port also tells each helper to read its role file. Setup details and limits are in [the port reference](../codex/skills/code/references/limits.md).
 
 ## Plugin install (not available under our managed settings)
 
@@ -159,7 +160,7 @@ Installation defaults to user scope; pass `--scope project` for project enableme
 
 The plugin replaces sections 1-2 of [Install by hand](#install-by-hand), including the compaction hook. Still create the pending-decisions file as section 3 there says and add the optional dashboard bullet to CLAUDE.md if used. Sections 4-6 there remain the same. Avoid duplicate by-hand/plugin installations; disable the plugin with `claude plugin disable frantic@frantic` if keeping the by-hand copy.
 
-Start a new session or run `/reload-plugins`. Names are `/frantic:code`, `/frantic:generic`, `/frantic:task-list` and `frantic:spec-writer`, `frantic:implementer`, `frantic:reviewer`. Check `/` and `claude plugin details frantic`. Hooks need `cat`: the documented shell choices are `sh`, Git Bash, or PowerShell without Git Bash; verify the latter locally.
+Start a new session or run `/reload-plugins`. Names are `/frantic:code`, `/frantic:generic`, `/frantic:task-list`, `/frantic:humanizer` and `frantic:spec-writer`, `frantic:implementer`, `frantic:reviewer`. Check `/` and `claude plugin details frantic`. Hooks need `cat`: the documented shell choices are `sh`, Git Bash, or PowerShell without Git Bash; verify the latter locally.
 
 For releases, bump `.claude-plugin/plugin.json`'s version. Users run `claude plugin update frantic@frantic` or enable marketplace auto-update in `/plugin`. Plugin learnings live in the plugin's data folder and survive updates ([Learnings](#learnings)). Uninstall with `claude plugin uninstall frantic@frantic`, then `claude plugin marketplace remove frantic`.
 
@@ -215,9 +216,9 @@ Edit your clone and reinstall, preserving installed learnings. Model tiers and b
 
 ## Uninstall
 
-Remove the three installed Claude skill folders (`code`, `generic`, `task-list`), the three agent files, the installed scripts in `~/.claude/tools/` (`check_specs.py`, `frantic_metrics.py`, `README.md`), the Frantic CLAUDE.md block and project conventions. Remove the optional compaction hook file and its settings entry. Remove pending decisions and project handoff files only if no longer wanted. For checker installations, remove its pre-commit line, script and tests.
+Remove the four installed Claude skill folders (`code`, `generic`, `task-list`, `humanizer`), the three agent files, the installed scripts in `~/.claude/tools/` (`check_specs.py`, `frantic_metrics.py`, `README.md`), the Frantic CLAUDE.md block and project conventions. Remove the optional compaction hook file and its settings entry. Remove pending decisions and project handoff files only if no longer wanted. For checker installations, remove its pre-commit line, script and tests.
 
-For Codex, remove `~/.codex/skills/code/`, `~/.codex/skills/generic/`, `~/.codex/agents/frantic_*.toml`, the same scripts in `~/.codex/tools/` and unwanted `~/.codex/frantic/` handoffs. Start a new session. Specs remain ordinary project files.
+For Codex, remove `~/.codex/skills/code/`, `~/.codex/skills/generic/`, `~/.codex/skills/humanizer/`, `~/.codex/agents/frantic_*.toml`, the same scripts in `~/.codex/tools/` and unwanted `~/.codex/frantic/` handoffs. Start a new session. Specs remain ordinary project files.
 
 ## Known limitations
 
