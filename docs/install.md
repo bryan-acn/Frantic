@@ -15,7 +15,7 @@ Rules for the agent:
 
 ## 0. Get the kit
 
-Run from the folder that will hold the clone. Every later command runs from this same folder. This guide has no fixed repo URL: replace `<repo-url>` with the URL the user cloned this repo from (ask them if you do not know it). In PowerShell a leftover `<repo-url>` is a parse error, because `<` is a reserved operator there.
+Run from the folder that will hold the clone. Every later command runs from this same folder. The clone command uses the Azure DevOps copy of this repo; if the user clones from another copy, use that copy's URL instead.
 
 Already have a clone in `frantic`: update it (same command in sh and PowerShell).
 
@@ -26,7 +26,7 @@ git -C frantic pull
 No clone yet: clone it (same command in sh and PowerShell).
 
 ```sh
-git clone <repo-url> frantic
+git clone https://appsecbot@dev.azure.com/appsecbot/Automations/_git/Frantic frantic
 ```
 
 Check: `frantic/skills/code/SKILL.md`, `frantic/skills/generic/SKILL.md`, `frantic/skills/housekeeping/SKILL.md`, `frantic/skills/humanizer/SKILL.md` and `frantic/templates/CLAUDE.md.snippet` exist.
@@ -245,7 +245,7 @@ Then build the proposed `CLAUDE.md`:
 Carry the user's customisations from the old block into `<backup>/CLAUDE.md.proposed` with your edit tool. Always delete the `<!-- Optional ... -->` comment line. Then:
 
 - Pending-decisions path: if the old block's pending-decisions bullet named a path other than `~/.claude/pending-decisions.md`, put that path in the new bullet.
-- Dashboard bullet: if the old block's dashboard bullet has a filled-in watcher command, replace `<your watcher command>` in the new bullet with that command. If the old block has no dashboard bullet, still says `<your watcher command>`, or there is no old block, delete the new dashboard bullet.
+- Dashboard bullet: if the old block's dashboard bullet (the line with `Its watcher command is`) has a filled-in watcher command, replace the whole new dashboard bullet with the user's old bullet, unchanged and byte for byte, including any text after the watcher command. If the old block has no dashboard bullet, its bullet still says `<your watcher command>`, or there is no old block, delete the new dashboard bullet.
 
 Note which rule you applied; step 8 checks the result against it.
 
@@ -321,19 +321,17 @@ The Codex reviewer also needs the `$review-agent` skill, which this repo does no
 
 ## 6. Put the saved learnings back
 
-Skip this step if step 3 saved nothing. Run the Claude line with the Claude saved files and the Codex line with the Codex ones; list each saved file by name.
+Skip this step if step 3 saved nothing. The Claude line merges every file step 3 saved for Claude (from an old `frantic` install, a newer `code` or `housekeeping` one, or several), and the Codex line does the same for Codex. Step 3 never saves a foreign housekeeping folder's learnings, so none is merged.
 
 ```sh
-<python> -I "<backup>/merge-learnings.py" "<backup>/saved-learnings-claude-frantic.md" ~/.claude/skills/housekeeping/learnings.md
-<python> -I "<backup>/merge-learnings.py" "<backup>/saved-learnings-codex-frantic.md" ~/.codex/skills/housekeeping/learnings.md
+set -- "<backup>"/saved-learnings-claude-*.md; if [ -f "$1" ]; then <python> -I "<backup>/merge-learnings.py" "$@" ~/.claude/skills/housekeeping/learnings.md; else echo "No saved Claude learnings: nothing to merge"; fi
+set -- "<backup>"/saved-learnings-codex-*.md; if [ -f "$1" ]; then <python> -I "<backup>/merge-learnings.py" "$@" ~/.codex/skills/housekeeping/learnings.md; else echo "No saved Codex learnings: nothing to merge"; fi
 ```
 
 ```powershell
 <python> -I "<backup>\merge-learnings.py" (Get-ChildItem "<backup>\saved-learnings-claude-*.md").FullName "$HOME\.claude\skills\housekeeping\learnings.md"
 <python> -I "<backup>\merge-learnings.py" (Get-ChildItem "<backup>\saved-learnings-codex-*.md").FullName "$HOME\.codex\skills\housekeeping\learnings.md"
 ```
-
-In `sh`, replace `frantic` in the saved file name with `code` or `housekeeping` for a newer install, or pass every file step 3 saved.
 
 Check: `grep -c '^## [0-9]'` (PowerShell: the `Select-String` count from step 3) on the new `learnings.md` is at least the largest count step 3 printed for that side. Tell the user which entries were added.
 
@@ -362,7 +360,10 @@ ls ~/.claude/skills ~/.claude/tools ~/.claude/agents/spec-writer.md ~/.claude/ag
 echo "Staying Responsive headings: $(grep -c '^## Staying Responsive' ~/.claude/CLAUDE.md)"
 echo "Lines naming frantic:generic: $(grep -c 'frantic:generic' ~/.claude/CLAUDE.md)"
 echo "Leftover placeholder or optional comment: $(grep -cE '<your watcher command>|<!-- Optional' ~/.claude/CLAUDE.md)"
-grep 'Its watcher command is' ~/.claude/CLAUDE.md || echo "No dashboard bullet"
+old_dashboard=$(grep -s 'Its watcher command is' "<backup>/claude/CLAUDE.md" | grep -vF '<your watcher command>')
+new_dashboard=$(grep 'Its watcher command is' ~/.claude/CLAUDE.md)
+if [ "$new_dashboard" != "$old_dashboard" ]; then echo "error: the dashboard bullet is not the old one unchanged; old: ${old_dashboard:-none}"
+elif [ -n "$new_dashboard" ]; then echo "Dashboard bullet kept unchanged: $new_dashboard"; else echo "No dashboard bullet"; fi
 grep -rnE 'skills/frantic|/frantic([^:/a-z_-]|$)' ~/.claude/skills/code ~/.claude/skills/generic ~/.claude/skills/housekeeping ~/.claude/skills/task-list \
   ~/.claude/agents/spec-writer.md ~/.claude/agents/implementer.md ~/.claude/agents/reviewer.md ~/.claude/tools ~/.claude/CLAUDE.md
 case $? in 0) echo "Old frantic references found: show them to the user" ;; 1) echo "No old frantic references" ;; *) echo "error: grep failed: see the error above"; false ;; esac
@@ -385,8 +386,10 @@ $claudeMd = "$HOME\.claude\CLAUDE.md"
 "Staying Responsive headings: $(@(Select-String -Path $claudeMd -Pattern '^## Staying Responsive').Count)"
 "Lines naming frantic:generic: $(@(Select-String -Path $claudeMd -Pattern 'frantic:generic').Count)"
 "Leftover placeholder or optional comment: $(@(Select-String -Path $claudeMd -Pattern '<your watcher command>|<!-- Optional').Count)"
-$watcherLine = Select-String -Path $claudeMd -Pattern 'Its watcher command is'
-if ($watcherLine) { $watcherLine.Line } else { "No dashboard bullet" }
+$oldClaudeMd = "<backup>\claude\CLAUDE.md"
+$oldDashboard = if (Test-Path $oldClaudeMd) { @(Select-String -Path $oldClaudeMd -Pattern 'Its watcher command is' -SimpleMatch -CaseSensitive | Where-Object { -not $_.Line.Contains('<your watcher command>') } | ForEach-Object Line) -join "`n" } else { "" }
+$newDashboard = @(Select-String -Path $claudeMd -Pattern 'Its watcher command is' -SimpleMatch -CaseSensitive | ForEach-Object Line) -join "`n"
+if ($newDashboard -cne $oldDashboard) { throw "error: the dashboard bullet is not the old one unchanged; old: $oldDashboard" } elseif ($newDashboard) { "Dashboard bullet kept unchanged: $newDashboard" } else { "No dashboard bullet" }
 $searchPaths = "$HOME\.claude\skills\code", "$HOME\.claude\skills\generic", "$HOME\.claude\skills\housekeeping", "$HOME\.claude\skills\task-list", "$HOME\.claude\agents", "$HOME\.claude\tools", "$HOME\.claude\CLAUDE.md"
 $missingPaths = @($searchPaths | Where-Object { -not (Test-Path $_) })
 if ($missingPaths) { throw "error: not found: $($missingPaths -join ', ')" }
@@ -426,8 +429,8 @@ Check:
 - Each side you installed prints `Humanizer matches the clone`.
 - No `frantic` folder under either `skills` folder, and the search prints `No old frantic references`. The kit's own files have no such references, so a hit is in the user's own text (for example, another section of `CLAUDE.md`): show it to the user and let them decide; do not edit it. The PowerShell search also covers the user's other agent files and ignores case, so it may show more.
 - `Staying Responsive headings: 1`, `Lines naming frantic:generic` at least 1, and `Leftover placeholder or optional comment: 0`.
-- The dashboard line follows the rule from step 4: if the old block had a filled-in watcher command, the printed bullet names that same command; otherwise it prints `No dashboard bullet`.
-- The new block is not a byte copy of `templates/CLAUDE.md.snippet`: it differs from it only by the deleted comment line, the dashboard bullet (deleted, or filled in with the user's command) and the pending-decisions path if the user had their own.
+- The dashboard line follows the rule from step 4: if the old block had a filled-in watcher command, it prints `Dashboard bullet kept unchanged:` and the user's whole old bullet; otherwise it prints `No dashboard bullet`. An `error:` line means the new bullet is not the old one byte for byte: copy the whole old line over again as step 4 says.
+- The new block is not a byte copy of `templates/CLAUDE.md.snippet`: it differs from it only by the deleted comment line, the dashboard bullet (deleted, or replaced by the user's old bullet) and the pending-decisions path if the user had their own.
 
 Then tell the user:
 

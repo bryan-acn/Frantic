@@ -143,21 +143,21 @@ For policy troubleshooting, see the [settings reference](https://code.claude.com
 Where policy permits, from the shell (one-command form recorded for v2.1.292+):
 
 ```sh
-claude plugin install frantic --marketplace <repo-url>
+claude plugin install frantic --marketplace https://appsecbot@dev.azure.com/appsecbot/Automations/_git/Frantic
 ```
 
 Or in two steps:
 
 ```sh
-claude plugin marketplace add <repo-url>
+claude plugin marketplace add https://appsecbot@dev.azure.com/appsecbot/Automations/_git/Frantic
 claude plugin install frantic@frantic
 ```
 
-Inside a session, `/plugin marketplace add <repo-url>` and `/plugin install frantic@frantic` do the same, except that `/plugin install` does not install at once: it opens a panel where you choose the install scope.
+Inside a session, `/plugin marketplace add https://appsecbot@dev.azure.com/appsecbot/Automations/_git/Frantic` and `/plugin install frantic@frantic` do the same, except that `/plugin install` does not install at once: it opens a panel where you choose the install scope.
 
-Use the full HTTPS/SSH clone URL; GitHub also accepts `owner/repo`. Private clones need stored HTTPS credentials or an SSH key usable without a prompt. For authentication failures, run `git clone <repo-url>` in a terminal to establish credentials before retrying.
+Use the full HTTPS/SSH clone URL; GitHub also accepts `owner/repo`. Private clones need stored HTTPS credentials or an SSH key usable without a prompt. For authentication failures, run `git clone https://appsecbot@dev.azure.com/appsecbot/Automations/_git/Frantic` in a terminal to establish credentials before retrying.
 
-Installation defaults to user scope; pass `--scope project` for project enablement. To share marketplace registration, run `claude plugin marketplace add <repo-url> --scope project` in the repo and commit its `.claude/settings.json`; teammates who trust the folder still install the plugin themselves.
+Installation defaults to user scope; pass `--scope project` for project enablement. To share marketplace registration, run `claude plugin marketplace add https://appsecbot@dev.azure.com/appsecbot/Automations/_git/Frantic --scope project` in the repo and commit its `.claude/settings.json`; teammates who trust the folder still install the plugin themselves.
 
 The plugin replaces sections 1-2 of [Install by hand](#install-by-hand), including the compaction hook. Still create the pending-decisions file as section 3 there says and add the optional dashboard bullet to CLAUDE.md if used. Sections 4-6 there remain the same. Avoid duplicate by-hand/plugin installations; disable the plugin with `claude plugin disable frantic@frantic` if keeping the by-hand copy.
 
