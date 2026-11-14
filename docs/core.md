@@ -161,7 +161,7 @@ The plugin replaces sections 1-2 of [Install by hand](#install-by-hand), includi
 
 Start a new session or run `/reload-plugins`. Names are `/frantic:code`, `/frantic:generic`, `/frantic:task-list` and `frantic:spec-writer`, `frantic:implementer`, `frantic:reviewer`. Check `/` and `claude plugin details frantic`. Hooks need `cat`: the documented shell choices are `sh`, Git Bash, or PowerShell without Git Bash; verify the latter locally.
 
-For releases, bump `.claude-plugin/plugin.json`'s version. Users run `claude plugin update frantic@frantic` or enable marketplace auto-update in `/plugin`. Plugin installs: learnings currently live in the plugin's cached folder and do not survive updates; back them up before updating, as [install.md](install.md#plugin-installs) shows. A fix is planned. Uninstall with `claude plugin uninstall frantic@frantic`, then `claude plugin marketplace remove frantic`.
+For releases, bump `.claude-plugin/plugin.json`'s version. Users run `claude plugin update frantic@frantic` or enable marketplace auto-update in `/plugin`. Plugin learnings live in the plugin's data folder and survive updates ([Learnings](#learnings)). Uninstall with `claude plugin uninstall frantic@frantic`, then `claude plugin marketplace remove frantic`.
 
 Further setup: [Create a marketplace](https://code.claude.com/docs/en/plugin-marketplaces), [Host and maintain a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace.md).
 
@@ -185,9 +185,9 @@ The procedure is in [code's SKILL.md section 8](../skills/code/SKILL.md#8-handof
 
 ## Learnings
 
-The code skill's `learnings.md` holds mistakes the main thread made, why they happened and the rule that prevents them, limited to lessons that would apply in any repo. Project-specific lessons go in `~/.claude/projects/<project slug>/learnings.md`. The code and generic skills read both before the first helper brief of a session, and the file's header says when to add, promote and delete entries. Preserve your entries when you reinstall.
+The code skill's `learnings.md` holds mistakes the main thread made, why they happened and the rule that prevents them, limited to lessons that would apply in any repo. Project-specific lessons go in `~/.claude/projects/<project slug>/learnings.md`. The code and generic skills read both before the first helper brief of a session, and the file's header says when to add, promote and delete entries. A by-hand install keeps the global file at `~/.claude/skills/code/learnings.md`; preserve your entries when you reinstall.
 
-Plugin installs: learnings currently live in the plugin's cached folder and do not survive updates; back them up before updating, as [install.md](install.md#plugin-installs) shows. A fix is planned.
+A plugin install keeps it at `${CLAUDE_PLUGIN_DATA}/learnings.md` (`~/.claude/plugins/data/<id>/learnings.md`), which the skills create from the shipped `learnings.md` on first use. It survives plugin updates; `claude plugin uninstall` deletes it unless you pass `--keep-data`. Moving from a by-hand install: see [install.md](install.md#plugin-installs). This was checked against Claude Code's plugin docs only; plugin installs could not be tested live under our managed settings.
 
 ## The self-improvement review
 
