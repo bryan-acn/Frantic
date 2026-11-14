@@ -11,6 +11,7 @@ You describe the change; the skill plans it, farms it out and brings it back rev
 - Before any code, a spec writer turns your request into numbered rules. Anything users or security would notice waits for your yes, and a vague request comes back to you as a question.
 - The change is split into parts that run in the background, and every file has one owner, so helpers never overwrite each other. You can add or correct instructions mid-run.
 - When the Codex CLI is available, implementation and mechanical edits go to Codex; Claude keeps the spec, the review and the final check.
+- Prose the skill writes to a file or sends, such as docs, READMEs, PR descriptions and commit bodies, gets a last [humanizer](humanizer.md) pass; for files in the change, that pass comes before the tree is frozen for review.
 - The finished change is committed locally and checked against the spec, with the full test suite run on the same snapshot. A security fix counts as done only when tests with real attack payloads pass.
 - Progress is checkpointed during a run, and an end-of-day handoff lets the next session pick up where you left off ([core.md, Handoffs](core.md#handoffs)).
 - Everything waiting on you goes to one pending-decisions list, which the [task-list skill](task-list.md) shows on request.

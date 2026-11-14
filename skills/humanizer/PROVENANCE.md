@@ -8,7 +8,7 @@ Only `SKILL.md` and `LICENSE` were taken, read from the commit as bytes from a r
 
 `edits.patch` is the unified diff from the upstream `SKILL.md` to ours. It removes the lines that tell the model to add facts or reactions of its own, removes the examples whose rewrites state facts the original did not, and adds a line under "When not to act" that keeps uncertainty, verification and training-data or version caveats, which pattern 23 would otherwise remove.
 
-`codex/skills/humanizer/` holds the same `SKILL.md` and `LICENSE`; this file covers both copies. `tools/test_humanizer_vendor.py` fails if any hash below stops matching its file.
+`codex/skills/humanizer/` holds the same `SKILL.md` and `LICENSE`; this file covers both copies. The vendored table also pins the kit's own Codex files, `PROVENANCE.md` and `agents/openai.yaml`, so every file in both copies except this one has a recorded hash. `tools/test_humanizer_vendor.py` fails if any hash below stops matching its file, or if any file in either copy holds an invisible or control character or `SKILL.md` declares `allowed-tools`.
 
 ## Upstream SHA-256
 
@@ -26,3 +26,5 @@ Only `SKILL.md` and `LICENSE` were taken, read from the commit as bytes from a r
 | skills/humanizer/edits.patch | d9d2d060dd19ebfc03c86a87aa007b28b023d7db1fc23cf7d472c51d28124f9b |
 | codex/skills/humanizer/SKILL.md | cd2dffd529b8e8453eaebffdbf7ce36c1df3b328d894945bf40eaba9bbbf8f5f |
 | codex/skills/humanizer/LICENSE | 4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96 |
+| codex/skills/humanizer/PROVENANCE.md | 35d7bb12ba3658f64f4d58c69e08c3b95be7af6cb525af573cec96714178862e |
+| codex/skills/humanizer/agents/openai.yaml | ca88688938be60cbd651d4551cc3e110e2c2dadf570ccf40139cb6a91df5b8d2 |

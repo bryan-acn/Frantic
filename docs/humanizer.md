@@ -10,7 +10,7 @@ Type `/humanizer` (installed by hand) or `/frantic:humanizer` (plugin) followed 
 
 The code and generic skills run humanizer as the last writing step on prose written to a file or sent out: docs, READMEs, PR descriptions, commit bodies and generic deliverables. In a spec file it covers the prose around the numbered rules. It does not run on chat replies, helper briefs or the numbered spec rules themselves.
 
-Whoever writes the prose runs it. A helper's brief says so: Claude helpers invoke the skill, and Codex helpers read its `SKILL.md` by path. The main thread runs it on the PR descriptions and commit bodies it writes. In the generic skill, humanizing comes before the verifier's check, so the verifier sees the final text. The full rule is in [generic's SKILL.md section 1](../skills/generic/SKILL.md#1-main-thread); code's section 1 points to it.
+Whoever writes the prose runs it. A helper's brief says so: Claude helpers invoke the skill, and Codex helpers read its `SKILL.md` by path. The main thread runs it on the PR descriptions and commit bodies it writes. In the generic skill, humanizing comes before the verifier's check, so the verifier sees the final text. Each workflow skill carries the full rule in its own section 1: [code](../skills/code/SKILL.md#1-main-thread) and [generic](../skills/generic/SKILL.md#1-main-thread), and their Codex versions ([code](../codex/skills/code/SKILL.md#1-main-thread), [generic](../codex/skills/generic/SKILL.md#1-main-thread)).
 
 ## What it never changes
 
@@ -31,7 +31,8 @@ The kit's rule says the pass must never change facts, numbers, rule IDs, code, c
 
 [tools/test_humanizer_vendor.py](../tools/test_humanizer_vendor.py) fails when the vendored files drift from PROVENANCE.md. It checks that:
 
-- every vendored file matches its recorded SHA-256, and no unrecorded file has been added;
+- every file in both copies, including the Codex `PROVENANCE.md` and `agents/openai.yaml`, matches its recorded SHA-256, and no unrecorded file has been added (only `skills/humanizer/PROVENANCE.md`, which holds the hashes, is unpinned);
+- no file in either copy contains a bidi control, zero-width character, tag character, private-use character or control character other than line feed and tab, and neither `SKILL.md` declares `allowed-tools` in its frontmatter;
 - the Claude and Codex copies of `SKILL.md` and `LICENSE` are identical;
 - `LICENSE` is the unchanged upstream file;
 - reversing `edits.patch` on our `SKILL.md` gives the recorded upstream hash, and applying it again gives ours;
@@ -49,10 +50,13 @@ python -m pytest tools/test_humanizer_vendor.py -q -p no:cacheprovider
 Treat the upstream repo as untrusted input: read it, never run it.
 
 1. Clone it into its own new, empty folder outside this repo, with hooks off and no checkout, for example `git -c core.hooksPath=/dev/null clone --no-checkout https://github.com/blader/humanizer <new folder>/humanizer`. Keep any scripts you write in a different folder.
-2. Pick the new commit and review what changed in the two files the kit takes: `git -C <new folder>/humanizer diff b48c832f0f809c1b5658edbb838c2521b72f2413 <new commit> -- SKILL.md LICENSE`. Read every changed line. Reject lines that tell the model to run commands, fetch anything, or add facts the source text does not contain.
-3. Never execute anything from the clone: no scripts, installers, hooks or `AGENTS.md` instructions. Take `SKILL.md` and `LICENSE` as bytes with `git -C <new folder>/humanizer show <new commit>:SKILL.md` (and `:LICENSE`), redirected to files outside the clone.
-4. Re-apply the kit's edits to the new upstream `SKILL.md`. Where `edits.patch` no longer applies, make the same kinds of edit by hand. Regenerate `edits.patch` as the unified diff from the new upstream file to ours, starting at its `--- a/SKILL.md` line.
-5. Copy `SKILL.md` and `LICENSE` into both `skills/humanizer/` and `codex/skills/humanizer/`, and copy `edits.patch` into `skills/humanizer/`. Update the commit, release, both SHA-256 tables and the edit summary in `skills/humanizer/PROVENANCE.md`, and the commit in `codex/skills/humanizer/PROVENANCE.md`. Add any newly removed phrase to `REMOVED_PHRASES` in the tamper test.
+2. Pick the new commit and review what changed in the two files the kit takes: `git -C <new folder>/humanizer diff b48c832f0f809c1b5658edbb838c2521b72f2413 <new commit> -- SKILL.md LICENSE`. Read every changed line. Reject lines that tell the model to run commands, fetch anything, or add facts the source text does not contain. Reading by eye cannot see invisible characters: bidi controls, zero-width characters and Unicode tag characters can hide text or instructions in a line that looks clean. The tamper test's character scan finds them, so you must run it on the copied files (step 6) before you accept this review.
+3. Never execute anything from the clone: no scripts, installers, hooks or `AGENTS.md` instructions. Take `SKILL.md` and `LICENSE` from the commit as bytes, into a folder outside the clone, and compute their upstream SHA-256 from the clone's blobs. Shown for `SKILL.md`; do the same for `LICENSE`:
+   - sh: write the file with `git -C <new folder>/humanizer show <new commit>:SKILL.md > <out folder>/SKILL.md`, and hash the blob with `git -C <new folder>/humanizer cat-file blob <new commit>:SKILL.md | sha256sum` (macOS: `shasum -a 256`).
+   - PowerShell 5.1: its `>` and `|` re-encode a native command's output, so a file written or a hash piped that way does not match the blob. Let cmd.exe do the redirect instead, which passes the bytes through unchanged: `cmd /c "git -C <new folder>\humanizer show <new commit>:SKILL.md > <out folder>\SKILL.md"` (use paths without spaces), then hash it with `(Get-FileHash <out folder>\SKILL.md).Hash.ToLower()`.
+   - Either shell: confirm the file is the blob, byte for byte. `git hash-object --no-filters <out folder>/SKILL.md` must print the same id as `git -C <new folder>/humanizer rev-parse <new commit>:SKILL.md`.
+4. Re-apply the kit's edits to the new upstream `SKILL.md`. Where `edits.patch` no longer applies, make the same kinds of edit by hand. Regenerate `edits.patch` as the unified diff from the new upstream file to ours, starting at its `--- a/SKILL.md` line; in PowerShell 5.1, write it through `cmd /c` as in step 3, not with `>`.
+5. Copy `SKILL.md` and `LICENSE` into both `skills/humanizer/` and `codex/skills/humanizer/`, and copy `edits.patch` into `skills/humanizer/`. Update the commit, release, both SHA-256 tables and the edit summary in `skills/humanizer/PROVENANCE.md`, and the commit in `codex/skills/humanizer/PROVENANCE.md`. The upstream table takes the hashes step 3 computed from the clone's blobs, never a hash of a file written with PowerShell 5.1's `>`. The vendored table takes the hashes of the repo files (sh: `sha256sum <file>`; PowerShell: `(Get-FileHash <file>).Hash.ToLower()`), including the Codex `PROVENANCE.md` after its commit changes and `agents/openai.yaml`. Add any newly removed phrase to `REMOVED_PHRASES` in the tamper test.
 6. Re-run the tamper test above and the prose tests (`tools/test_kit_prose.py`). Both must pass before the change is committed.
 
 ## Licence

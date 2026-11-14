@@ -342,8 +342,6 @@ Claude:
 
 ```sh
 ls ~/.claude/skills ~/.claude/tools ~/.claude/agents/spec-writer.md ~/.claude/agents/implementer.md ~/.claude/agents/reviewer.md
-if cmp -s frantic/skills/humanizer/SKILL.md ~/.claude/skills/humanizer/SKILL.md; then echo "Humanizer matches the clone"
-else echo "error: ~/.claude/skills/humanizer/SKILL.md is missing or differs from the clone"; fi
 echo "Staying Responsive headings: $(grep -c '^## Staying Responsive' ~/.claude/CLAUDE.md)"
 echo "Lines naming frantic:generic: $(grep -c 'frantic:generic' ~/.claude/CLAUDE.md)"
 echo "Leftover placeholder or optional comment: $(grep -cE '<your watcher command>|<!-- Optional' ~/.claude/CLAUDE.md)"
@@ -353,11 +351,19 @@ grep -rnE 'skills/frantic|/frantic([^:/a-z_-]|$)' ~/.claude/skills/code ~/.claud
 case $? in 0) echo "Old frantic references found: show them to the user" ;; 1) echo "No old frantic references" ;; *) echo "error: grep failed: see the error above"; false ;; esac
 ```
 
+In sh, run the humanizer check as its own block, so a mismatch is its exit code:
+
+```sh
+if cmp -s frantic/skills/humanizer/SKILL.md ~/.claude/skills/humanizer/SKILL.md; then echo "Humanizer matches the clone"
+else echo "error: ~/.claude/skills/humanizer/SKILL.md is missing or differs from the clone"; false; fi
+```
+
 ```powershell
 Get-ChildItem "$HOME\.claude\skills", "$HOME\.claude\tools" | ForEach-Object FullName
 Get-ChildItem "$HOME\.claude\agents\spec-writer.md", "$HOME\.claude\agents\implementer.md", "$HOME\.claude\agents\reviewer.md" | ForEach-Object FullName
 $humanizerHashes = Get-FileHash frantic\skills\humanizer\SKILL.md, "$HOME\.claude\skills\humanizer\SKILL.md" -ErrorAction SilentlyContinue
-if (@($humanizerHashes).Count -eq 2 -and $humanizerHashes[0].Hash -eq $humanizerHashes[1].Hash) { "Humanizer matches the clone" } else { "error: ~\.claude\skills\humanizer\SKILL.md is missing or differs from the clone" }
+if (@($humanizerHashes).Count -eq 2 -and $humanizerHashes[0].Hash -eq $humanizerHashes[1].Hash) { "Humanizer matches the clone" } else { throw "error: ~\.claude\skills\humanizer\SKILL.md is missing or differs from the clone" }
+$global:LASTEXITCODE = 0
 $claudeMd = "$HOME\.claude\CLAUDE.md"
 "Staying Responsive headings: $(@(Select-String -Path $claudeMd -Pattern '^## Staying Responsive').Count)"
 "Lines naming frantic:generic: $(@(Select-String -Path $claudeMd -Pattern 'frantic:generic').Count)"
@@ -375,16 +381,22 @@ Codex:
 
 ```sh
 ls ~/.codex/skills ~/.codex/tools ~/.codex/agents/frantic_*.toml
-if cmp -s frantic/codex/skills/humanizer/SKILL.md ~/.codex/skills/humanizer/SKILL.md; then echo "Humanizer matches the clone"
-else echo "error: ~/.codex/skills/humanizer/SKILL.md is missing or differs from the clone"; fi
 grep -rnE 'skills/frantic|/frantic([^:/a-z_-]|$)' ~/.codex/skills/code ~/.codex/skills/generic ~/.codex/tools
 case $? in 0) echo "Old frantic references found: show them to the user" ;; 1) echo "No old frantic references" ;; *) echo "error: grep failed: see the error above"; false ;; esac
+```
+
+In sh, again as its own block:
+
+```sh
+if cmp -s frantic/codex/skills/humanizer/SKILL.md ~/.codex/skills/humanizer/SKILL.md; then echo "Humanizer matches the clone"
+else echo "error: ~/.codex/skills/humanizer/SKILL.md is missing or differs from the clone"; false; fi
 ```
 
 ```powershell
 Get-ChildItem "$HOME\.codex\skills", "$HOME\.codex\tools", "$HOME\.codex\agents\frantic_*.toml" | ForEach-Object FullName
 $humanizerHashes = Get-FileHash frantic\codex\skills\humanizer\SKILL.md, "$HOME\.codex\skills\humanizer\SKILL.md" -ErrorAction SilentlyContinue
-if (@($humanizerHashes).Count -eq 2 -and $humanizerHashes[0].Hash -eq $humanizerHashes[1].Hash) { "Humanizer matches the clone" } else { "error: ~\.codex\skills\humanizer\SKILL.md is missing or differs from the clone" }
+if (@($humanizerHashes).Count -eq 2 -and $humanizerHashes[0].Hash -eq $humanizerHashes[1].Hash) { "Humanizer matches the clone" } else { throw "error: ~\.codex\skills\humanizer\SKILL.md is missing or differs from the clone" }
+$global:LASTEXITCODE = 0
 $searchPaths = "$HOME\.codex\skills\code", "$HOME\.codex\skills\generic", "$HOME\.codex\tools"
 $missingPaths = @($searchPaths | Where-Object { -not (Test-Path $_) })
 if ($missingPaths) { throw "error: not found: $($missingPaths -join ', ')" }
