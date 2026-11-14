@@ -15,6 +15,7 @@ Invoke this skill once per session; after compaction, invoke it again only if th
 Triggers:
 - User sign-off (off for the day, signing off or wrapping up, or the argument `sign-off`): steps 1 to 5.
 - A bare invocation of this skill, or a workflow skill's checkpoint while helpers run: steps 2 and 3.
+- A request to record a learning: append it to the general or project learnings file as step 2 says, with no handoff.
 - Compaction hook during a run: steps 2 and 3 from ledger and summary; helpers keep running, recorded as such. Managed `allowManagedHooksOnly` skips user hooks, so this trigger may never fire; the workflow skills' helpers-running checkpoint is the primary safety net.
 
 1. Ask running Claude helpers for status under 50 words; for a Codex helper (it can't be messaged), read its progress file and check whether its shell still runs. Let nearly finished ones finish; TaskStop remaining Claude helpers after checking `git status --short` for partial edits in their files. For Codex runs, follow the code skill's `reference.md`, Codex helpers (`<housekeeping dir>/../code/reference.md`). Run CLAUDE.md or AGENTS.md end-of-day steps only if the user asked (e.g. stopping a dev environment).

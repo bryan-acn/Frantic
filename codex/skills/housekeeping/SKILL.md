@@ -12,6 +12,7 @@ Files: `~/.codex/skills/housekeeping/` (`learnings.md`, `references/ledger-forma
 Triggers:
 - User sign-off (off for the day, signing off or wrapping up): steps 1 to 5.
 - A direct request for a checkpoint, or a workflow skill's checkpoint while helpers run: steps 2 and 3.
+- A request to record a learning: append it to the general or project learnings file as step 2 says, with no handoff.
 - After compaction during unfinished work, checkpoint from ledger and summary: steps 2 and 3; helpers keep running, recorded as such. Codex hooks don't document waking idle threads; Claude's managed `allowManagedHooksOnly` skips user hooks. Rely on the helpers-running checkpoint, not hook delivery.
 
 1. Ask running helpers for status under 50 words. Let nearly finished helpers finish; close remaining native threads after checking `git status --short` for partial edits in their files. Run `AGENTS.md` end-of-day steps only if requested.

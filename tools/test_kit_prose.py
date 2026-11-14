@@ -297,9 +297,9 @@ def test_codex_skill_stays_within_word_budget():
     assert len(read_prose(SKILLS[1]).split()) <= 2916
 
 
-@pytest.mark.parametrize("relative_path", GENERIC_SKILLS)
-def test_generic_skill_stays_within_word_budget(relative_path):
-    assert len(read_prose(relative_path).split()) <= 1200
+@pytest.mark.parametrize(("relative_path", "word_budget"), ((GENERIC_SKILLS[0], 1165), (GENERIC_SKILLS[1], 1116)))
+def test_generic_skill_stays_within_word_budget(relative_path, word_budget):
+    assert len(read_prose(relative_path).split()) <= word_budget
 
 
 @pytest.mark.parametrize("relative_path", (*SKILLS, *GENERIC_SKILLS))
@@ -719,7 +719,7 @@ def test_blanket_answer_rule_lives_only_in_main_thread_rules():
     assert BLANKET_ANSWER_RULE in main_thread_rules
 
 
-@pytest.mark.parametrize(("relative_path", "word_budget"), ((HOUSEKEEPING_SKILLS[0], 529), (HOUSEKEEPING_SKILLS[1], 372)))
+@pytest.mark.parametrize(("relative_path", "word_budget"), ((HOUSEKEEPING_SKILLS[0], 553), (HOUSEKEEPING_SKILLS[1], 396)))
 def test_housekeeping_body_stays_a_routine(relative_path, word_budget):
     assert len(read_prose(relative_path).split()) <= word_budget
 
@@ -738,3 +738,17 @@ def test_generic_reads_learnings_and_self_review_from_housekeeping(relative_path
         "references/limits.md",
     ):
         assert old_pointer not in prose, old_pointer
+
+
+def test_moved_learnings_and_self_review_leave_no_copy_in_code():
+    for relative_path in ("skills/code/learnings.md", "skills/code/self-review.md", "codex/skills/code/learnings.md"):
+        assert not (REPO_ROOT / relative_path).exists(), relative_path
+
+
+@pytest.mark.parametrize("relative_path", HOUSEKEEPING_SKILLS)
+def test_housekeeping_has_learnings_only_trigger(relative_path):
+    triggers = read_prose(relative_path).split("Triggers:\n", 1)[1].split("\n\n", 1)[0].splitlines()
+    assert (
+        "- A request to record a learning: append it to the general or project learnings file as step 2 says, "
+        "with no handoff."
+    ) in triggers

@@ -71,7 +71,7 @@ Tell the user what you found, in one line per item:
 
 - `skills/frantic` present: an old install; this run is an upgrade.
 - `skills/code` or `skills/housekeeping` present: a newer by-hand install; this run reinstalls it.
-- `foreign housekeeping` printed: `skills/housekeeping` is present but its `SKILL.md` lacks the heading `# Housekeeping: Frantic checkpoints and sign-off`, so it is the user's own skill. Tell them it clashes with the kit's `housekeeping` skill and that step 5 would delete it (after step 2's backup), and get a yes before going on.
+- `foreign housekeeping` printed: `skills/housekeeping` is present but its `SKILL.md` lacks the heading `# Housekeeping: Frantic checkpoints and sign-off`, so it is the user's own skill. Tell them it clashes with the kit's `housekeeping` skill, that step 5 would delete it (after step 2's backup), and that step 3 does not save its `learnings.md` for merging into the kit's learnings (the copy stays only in the backup). Get a yes before going on.
 - Neither present: a fresh install; steps 3 and 6 have nothing to do.
 - `skills/humanizer` present on either side: step 5 replaces it with the kit's pinned copy, and step 2 backs it up. If it is the user's own copy, for example one installed from upstream, say so and let them decide before step 4.
 - More than one `## Staying Responsive` line in `CLAUDE.md`: stop and ask the user which block is theirs.
@@ -114,21 +114,30 @@ Check: the printed list has a copy of every item step 1 reported present, except
 The global learnings file holds lessons the user's sessions recorded. The copy in step 5 would overwrite it, so save it first.
 
 ```sh
-for d in frantic code housekeeping; do [ -f ~/.claude/skills/$d/learnings.md ] && cp ~/.claude/skills/$d/learnings.md "<backup>/saved-learnings-claude-$d.md"; done
-for d in frantic code housekeeping; do [ -f ~/.codex/skills/$d/learnings.md ] && cp ~/.codex/skills/$d/learnings.md "<backup>/saved-learnings-codex-$d.md"; done
+for side in claude codex; do for d in frantic code housekeeping; do
+  skill_dir="$HOME/.$side/skills/$d"
+  [ -f "$skill_dir/learnings.md" ] || continue
+  if [ "$d" = housekeeping ] && ! grep -qs '^# Housekeeping: Frantic checkpoints and sign-off' "$skill_dir/SKILL.md"; then
+    echo "Not saved: $skill_dir/learnings.md belongs to the user's own housekeeping skill (step 2 backed it up)"; continue; fi
+  cp "$skill_dir/learnings.md" "<backup>/saved-learnings-$side-$d.md"
+done; done
 saved_count=0
 for f in "<backup>"/saved-learnings-*.md; do [ -f "$f" ] || continue; echo "$f: $(grep -c '^## [0-9]' "$f") entries"; saved_count=$((saved_count + 1)); done
 [ "$saved_count" -gt 0 ] || echo "No learnings files found: nothing to save"
 ```
 
 ```powershell
-foreach ($d in "frantic", "code", "housekeeping") { if (Test-Path "$HOME\.claude\skills\$d\learnings.md") { Copy-Item "$HOME\.claude\skills\$d\learnings.md" "<backup>\saved-learnings-claude-$d.md" } }
-foreach ($d in "frantic", "code", "housekeeping") { if (Test-Path "$HOME\.codex\skills\$d\learnings.md") { Copy-Item "$HOME\.codex\skills\$d\learnings.md" "<backup>\saved-learnings-codex-$d.md" } }
+foreach ($side in "claude", "codex") { foreach ($d in "frantic", "code", "housekeeping") {
+  $skillDir = "$HOME\.$side\skills\$d"
+  if (-not (Test-Path "$skillDir\learnings.md")) { continue }
+  if ($d -eq "housekeeping" -and -not (Select-String -Path "$skillDir\SKILL.md" -Pattern '^# Housekeeping: Frantic checkpoints and sign-off' -CaseSensitive -Quiet -ErrorAction SilentlyContinue)) {
+    "Not saved: $skillDir\learnings.md belongs to the user's own housekeeping skill (step 2 backed it up)"; continue }
+  Copy-Item "$skillDir\learnings.md" "<backup>\saved-learnings-$side-$d.md" } }
 $savedFiles = Get-ChildItem "<backup>\saved-learnings-*.md"
 if ($savedFiles) { $savedFiles | ForEach-Object { "$($_.FullName): $((Select-String -Path $_.FullName -Pattern '^## [0-9]').Count) entries" } } else { "No learnings files found: nothing to save" }
 ```
 
-Check: one saved file per learnings file step 1 implies (an old or newer install). Entries are the `## <date> <title>` headings; tell the user how many each file has.
+Check: one saved file per learnings file step 1 implies (an old or newer install), except a foreign housekeeping folder's, which the block reports as not saved. Entries are the `## <date> <title>` headings; tell the user how many each file has.
 
 ## 4. Prepare the changes and ask for a yes
 
