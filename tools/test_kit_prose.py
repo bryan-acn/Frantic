@@ -185,7 +185,7 @@ def test_cli_timeout_includes_reporting_margin(relative_path):
 
 
 def test_claude_skill_stays_within_word_budget():
-    assert len(read_prose(SKILLS[0]).split()) <= 3716
+    assert len(read_prose(SKILLS[0]).split()) <= 3776
 
 
 def test_critic_timeouts_include_reporting_margin():
@@ -283,7 +283,7 @@ def test_reviewer_effort_precedence_is_explicitly_assumed():
 
 
 def test_codex_skill_stays_within_word_budget():
-    assert len(read_prose(SKILLS[1]).split()) <= 3330
+    assert len(read_prose(SKILLS[1]).split()) <= 3394
 
 
 @pytest.mark.parametrize("relative_path", GENERIC_SKILLS)
@@ -474,9 +474,12 @@ def test_claude_skills_name_humanizer_scope_and_exclusions(relative_path):
         assert excluded_item in exclusions, excluded_item
 
 
-def test_code_skill_points_to_the_full_humanizer_rule():
-    assert humanizer_rule_line(SKILLS[0]).endswith("`${CLAUDE_SKILL_DIR}/../generic/SKILL.md` section 1.")
-    assert humanizer_rule_line(SKILLS[1]) == "- Humanizer for written prose: section 1 of `~/.codex/skills/generic/SKILL.md`."
+def test_code_skills_carry_the_full_humanizer_rule_without_pointing_at_generic():
+    for relative_path in (SKILLS[0], SKILLS[1]):
+        rule_line = humanizer_rule_line(relative_path)
+        assert "generic/SKILL.md" not in rule_line, relative_path
+        assert "must never change facts, numbers, rule IDs, code, commands, paths or quoted text" in rule_line, relative_path
+        assert "humanizer/SKILL.md" in rule_line, relative_path
 
 
 @pytest.mark.parametrize(
