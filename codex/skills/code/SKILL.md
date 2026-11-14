@@ -1,6 +1,6 @@
 ---
 name: code
-description: Run a coding task: a spec writer, then parallel helper subagents implementing it with readable names, one owner per file, a ledger and a frozen-tree review before handing back. Use for code, tests, specs or a code repo's docs: when the user asks to orchestrate, delegate or parallelise that work, when it has two or more parts touching separate files (e.g. backend route plus UI plus tests), and before spawning any helper that edits such files. Not for research or other writing (generic). Also use when the user says they're off for the day, signing off or wrapping up, to write the handoff file.
+description: Run a coding task: a spec writer, then parallel helper subagents implementing it with readable names, one owner per file, a ledger and a frozen-tree review before handing back. Use for code, tests, specs or a code repo's docs: when the user asks to orchestrate, delegate or parallelise that work, when it has two or more parts touching separate files (e.g. backend route plus UI plus tests), and before spawning any helper that edits such files. Not for research or other writing (generic).
 ---
 
 # Orchestrate a coding task (Codex)
@@ -12,7 +12,7 @@ Codex differences that shape this skill (per the Codex subagents docs, 2026-10; 
 - Helpers are the custom agents `frantic_spec_writer`, `frantic_implementer` and `frantic_reviewer` in `~/.codex/agents/`. Some CLI versions spawn a generic agent and ignore the custom file, so every brief starts with: "First read `~/.codex/agents/frantic_<role>.toml` and follow its `developer_instructions`." That makes the role rules apply either way.
 - Subagents inherit the parent's sandbox and approval settings; an agent file can't make a helper read-only. Read-only is enforced only for a run using `-s read-only`; otherwise it is a brief instruction.
 - Approval prompts can come from helper threads; the overlay names the thread (`o` opens it). In non-interactive runs the action fails and the error comes back to you.
-- Port differences: native helper thread IDs replace CLI session/shell IDs; inherited models replace CLI model selection; `~/.codex/frantic/` replaces Claude project folders. The native critic procedure lives in `references/limits.md` (no Claude tools or Claude transcript metrics). For an external Codex CLI run, its `timeout` is the stop: part budget plus a margin of 5 minutes, or 20% for budgets over 25 minutes, to finish reporting. TaskStop doesn't stop it on Windows; native threads use close/interrupt instead.
+- Port differences: native helper thread IDs replace CLI session/shell IDs; inherited models replace CLI model selection; `~/.codex/frantic/` replaces Claude project folders. The native critic procedure lives in `~/.codex/skills/housekeeping/references/self-review.md` (no Claude tools or Claude transcript metrics). For an external Codex CLI run, its `timeout` is the stop: part budget plus a margin of 5 minutes, or 20% for budgets over 25 minutes, to finish reporting. TaskStop doesn't stop it on Windows; native threads use close/interrupt instead.
 
 ## 0. Main-thread rules
 
@@ -20,29 +20,25 @@ Codex differences that shape this skill (per the Codex subagents docs, 2026-10; 
 - At session start, read only the session's own `~/.codex/frantic/<start-folder slug>/handoff.md` if present (slug: the session's start folder path with every character that isn't a letter or digit replaced by `-`); check state with `git -C <pinned repo> status --short` and `git -C <pinned repo> branch --show-current`, using the repo path the handoff names, or the start folder if none. Then rename both the handoff and its recorded twin, if present, to `handoff-<date>.md` (add `-2`, `-3`, etc. before `.md` if taken).
 - If `AGENTS.md` names a pending-decisions file, record pending asks and remove decided ones. Re-read before writing; preserve other projects' lines byte for byte. Dashboard yes/no items use `{ask: yes-no <tag>}` with a fresh random 6-hex tag; changed proposals replace their old line and tag. Follow AGENTS.md's watcher instructions if supplied.
 - If an `AGENTS.md` instruction restricts the working directory to another folder, flag the mismatch to the user before spawning anything.
+- If a blanket answer covers items with differing recommendations, confirm its meaning in one line before acting against a recommendation.
 
 ## 1. Main thread
 
 - Re-read the latest messages right before spawning editing helpers.
 - Take every new ask as its own feature: slice changes so each ships, reviews and backs out on its own; bundle only parts that touch the same lines; tell the user the split in one line and nudge once when a change grows.
 - After changing this kit mid-session, re-read changed sections and apply new rules at once.
-- Pin one repo per run: record its absolute path in every brief; run main-thread git as `git -C <repo> ...`. Handoffs and learnings use the session's start-folder project folder (section 8), with handoff twins when the pinned repo differs.
-- If a blanket answer covers items with differing recommendations, confirm its meaning in one line before acting against a recommendation.
-- Between unrelated tasks, suggest a new thread so old context doesn't crowd new work; write the handoff (section 8) first if anything is open.
+- Pin one repo per run: record its absolute path in every brief; run main-thread git as `git -C <repo> ...`. Handoffs and learnings use the session's start-folder project folder (housekeeping), with handoff twins when the pinned repo differs.
+- Between unrelated tasks, suggest a new thread so old context doesn't crowd new work; write a checkpoint (section 8) first if anything is open.
 - No code without a spec: neither the main thread nor any helper writes code for behaviour that no spec rule describes, except changes that don't alter behaviour (refactor, typo, test-only; section 3).
 - For this kit's prose-only changes, the user-approved proposal is the gate; no spec writer. Behaviour changes to its scripts remain spec-first.
-- Before the first helper brief, read this skill's `learnings.md` and the project's `~/.codex/frantic/<start-folder slug>/learnings.md` if present; follow the global file's recording and pruning rules.
+- Before the first helper brief, read `~/.codex/skills/housekeeping/learnings.md` and the project's `~/.codex/frantic/<start-folder slug>/learnings.md` if present; follow the global file's recording and pruning rules.
 - Before writing an ad-hoc command, check `~/.codex/tools/README.md` for a script.
 - Humanizer runs last on prose written to a file or sent (docs, READMEs, PR descriptions, commit bodies, spec prose around numbered rules), by whoever writes it; never on chat replies, helper briefs, numbered spec rules, handoffs, the ledger or learnings.md. It must never change facts, numbers, rule IDs, code, commands, paths or quoted text. Briefs for such prose say so; the writer reads `~/.codex/skills/humanizer/SKILL.md` and follows it.
 
 ## 2. Ledger file
 
-Before the first spawn, create `frantic-<repo name>-<YYYYMMDD-HHMM>.md` in `%TEMP%\frantic\` (else the OS temp dir). Tell the user its path once. Small tasks keep section 3's recovery lines; otherwise one line per item:
-- Repo: absolute path. Base: full hash from `git rev-parse HEAD`, plus `git status --short`. Record Stash only if `git stash create` prints a hash; it keeps tracked pre-existing changes without changing the tree, index or stash list but omits untracked files, so list those explicitly. Never store `HEAD` as Base.
-- Ownership map: part, files, owner.
-- Helpers: thread ID and label, owner, part, tier/effort, time budget, status (running, reported, consumed, failed, closed), last report consumed.
+Before the first spawn, create `frantic-<repo name>-<YYYYMMDD-HHMM>.md` in `%TEMP%\frantic\` (else the OS temp dir). Tell the user its path once. Small tasks keep section 3's recovery lines; otherwise one line per item as `~/.codex/skills/housekeeping/references/ledger-format.md` lists, plus:
 - Interrogation verdicts (section 6): question, rule ID or approved proposal, keep, change or gap.
-- User decisions and boundaries for this task, verbatim (e.g. "don't push", figures, chosen wording).
 
 Batch ledger writes with the action's shell check, or at phase boundaries: helpers spawned, all parts integrated, review done. Never spend a standalone tool call on the ledger except to record a user decision immediately, verbatim. After compaction or resume, re-read it before acting. Propose durable decisions for AGENTS.md.
 
@@ -121,24 +117,8 @@ Dispatch steps when inputs are ready, never behind unrelated results; tell the u
 
 Report changes, files, spec rules, test/check summaries, findings and dispositions, and pending decisions. Close leftover native Codex helper threads. Local freeze and review commits need no extra ask; push, PR and merge only when asked.
 
-## 8. Handoff: end of day and checkpoints
+## 8. Handoff
 
-Triggers:
-- User sign-off (off for the day, signing off or wrapping up): steps 1 to 5.
-- Helpers are running: the primary safety net, including light tasks. Write steps 2 and 3 once spawned; refresh at section 2's phase boundaries and user decisions, with ledger updates.
-- After compaction during unfinished work, checkpoint from ledger and summary: steps 2 and 3; helpers keep running, recorded as such. Codex hooks don't document waking idle threads; Claude's managed `allowManagedHooksOnly` skips user hooks. Rely on the helpers-running checkpoint, not hook delivery.
-
-1. Ask running helpers for status under 50 words. Let nearly finished helpers finish; close remaining native threads after checking `git status --short` for partial edits in their files. Run `AGENTS.md` end-of-day steps only if requested.
-2. If the pinned repo changed since the previous checkpoint, rename the old recorded twin, if present, to `handoff-<date>.md` (add `-2`, `-3`, etc. before `.md` if taken) before writing the new handoff. Write `~/.codex/frantic/<start-folder slug>/handoff.md` (slug as in section 0), replacing older content; under ~60 lines, no secrets. If the pinned repo differs, also copy the handoff to `~/.codex/frantic/<repo slug>/handoff.md`. In both copies, record `Twin: <other handoff's full path>` on its own line; keep durable links to start-folder files. After reading at session start, rename both the handoff and its recorded twin, if present, to `handoff-<date>.md` (add `-2`, `-3`, etc. before `.md` if taken). At every checkpoint/sign-off, first copy the ledger to `handoff-files/` beside the original; link it for ownership, helper IDs and decisions (the ledger wins where they differ):
-   - Date, pinned repo's absolute path, branch, `git status --short` summary, unpushed commits, what is deployed or running.
-   - Done this session, one line each with commit hashes.
-   - In progress: part, partial edits, progress, helper needs absent from ledger.
-   - Next steps in order, each marked user or Codex.
-   - Decisions absent from AGENTS.md and ledger, verbatim; propose adding durable ones.
-   - Gotchas learned.
-   - Copy anything worth keeping from the ledger folder to `handoff-files/`; list the paths.
-3. Tell the user the handoff path. If section 0 names a pending-decisions file, put pending asks there and link it; otherwise list them in the handoff.
-4. End of day only, with at least two distinct incidents today (new learning, failed/redone helper, review needing fixes, user correction): run the self-improvement review in `references/limits.md`, including its live repo opt-out check.
-5. At end of day, after step 1, tell the user they can start a new thread; if a critic is running, record its thread and report path so the next session can finish.
+Checkpoints and sign-off follow `~/.codex/skills/housekeeping/SKILL.md`. Once helpers are spawned, including small tasks, write a checkpoint: it is the primary safety net. Refresh it at section 2's phase boundaries and after user decisions, with ledger updates; after compaction during unfinished work, checkpoint from ledger and summary.
 
 Worktrees, scale-out and limits: `references/limits.md`. Read it only when one comes up.

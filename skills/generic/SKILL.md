@@ -5,7 +5,7 @@ description: Fan out non-code work (research, writing, editing documents, summar
 
 # Orchestrate non-code work
 
-This skill keeps the code skill's setup (ledger, handoffs, learnings, self-review) and replaces its spec with a brief. The code skill's files are in `${CLAUDE_SKILL_DIR}/../code/`: `SKILL.md`, `reference.md`, `learnings.md`, `self-review.md`.
+This skill replaces the code skill's spec with a brief. The ledger format, handoffs, learnings and self-review are in the housekeeping skill; `<housekeeping dir>` is `${CLAUDE_SKILL_DIR}/../housekeeping`. Tiers, the Codex check, Codex mechanics and section 5 still come from the code skill in `${CLAUDE_SKILL_DIR}/../code/` (`SKILL.md`, `reference.md`).
 
 The main-thread rules come from the plugin's SessionStart hook, or from the CLAUDE.md snippet when the kit is installed by hand. They apply throughout.
 
@@ -14,7 +14,7 @@ The main-thread rules come from the plugin's SessionStart hook, or from the CLAU
 - Pin one working folder per run, a git repo or not: record its absolute path in every brief. In a git repo, run main-thread git as `git -C <folder> ...`.
 - Take every new ask as its own feature: slice changes so each ships, reviews and backs out on its own; bundle only parts that touch the same lines; tell the user the split in one line and nudge once when a change grows.
 - Never assume. If a request has more than one reasonable reading that would change the output, ask the user before briefing anyone. Quote the user's decisions verbatim in briefs; label your own guidance "my suggestion, change it if it gets in the way".
-- Before the first helper brief of a session, read the global learnings file and, if it exists, the project's `~/.claude/projects/<start-folder slug>/learnings.md`. If `${CLAUDE_PLUGIN_DATA}` still starts with `$` (by-hand install), the global file is `${CLAUDE_SKILL_DIR}/../code/learnings.md`; else it is `${CLAUDE_PLUGIN_DATA}/learnings.md`: if missing, create its folder and copy `${CLAUDE_SKILL_DIR}/../code/learnings.md` there. Append global lessons there; its header says when to add, promote and delete entries.
+- Before the first helper brief of a session, read the global learnings file and, if it exists, the project's `~/.claude/projects/<start-folder slug>/learnings.md`. If `${CLAUDE_PLUGIN_DATA}` still starts with `$` (by-hand install), the global file is `${CLAUDE_SKILL_DIR}/../housekeeping/learnings.md`; else it is `${CLAUDE_PLUGIN_DATA}/learnings.md`: if missing, create its folder and copy `${CLAUDE_SKILL_DIR}/../housekeeping/learnings.md` there. Append global lessons there; its header says when to add, promote and delete entries.
 - Before writing an ad-hoc command, check `${CLAUDE_SKILL_DIR}/../../tools/README.md` for a script.
 - Humanizer (main-thread rules) runs before section 6's checks; a wordsmithing request goes straight to humanizer, then section 6's writing check. Codex helpers read `${CLAUDE_SKILL_DIR}/../humanizer/SKILL.md` by absolute path.
 - Work that changes code, tests, specs or a code repo's docs: switch to the code skill before any code is written; this skill's outputs (research notes, drafts) become inputs to its spec writer.
@@ -22,7 +22,7 @@ The main-thread rules come from the plugin's SessionStart hook, or from the CLAU
 
 ## 2. Ledger
 
-Before the first spawn, create `frantic-${CLAUDE_SESSION_ID}.md` in the session scratchpad (else the OS temp dir) and keep it as code's SKILL.md section 2 says, with `Folder: <absolute path>` in place of Repo. Outside git, list the output files and their state in place of Base, Stash and status. Record each user decision at once, verbatim.
+Before the first spawn, create `frantic-${CLAUDE_SESSION_ID}.md` in the session scratchpad (else the OS temp dir) and keep it as `<housekeeping dir>/ledger-format.md` says, including its `Folder:` variant. Record each user decision at once, verbatim; batch other lines with the actions they record or with the checkpoint at phase boundaries (helpers spawned, parts merged, verify done). After compaction or resume, re-read the ledger before acting.
 
 ## 3. Brief, then split
 
@@ -60,6 +60,4 @@ Report the outputs and their paths, what was verified, what is unsourced or unve
 
 ## 8. Handoff and self-review
 
-Checkpoints, sign-off and the compaction trigger follow code's SKILL.md section 8. Outside a git repo, the handoff names the working folder and lists each output file with its state (draft, verified, delivered) in place of branch, `git status --short` summary and commits.
-
-End of day, under code's section 8 step 4 conditions: run `${CLAUDE_SKILL_DIR}/../code/self-review.md` with `<skill dir>` set to `${CLAUDE_SKILL_DIR}/../code`.
+Checkpoints, sign-off and the end-of-day self-review follow the housekeeping skill (`frantic:housekeeping` plugin, `housekeeping` by hand); its handoff format covers work outside git. Once helpers are spawned, write a checkpoint and refresh it at phase boundaries and after user decisions. Invoke housekeeping once per session; after compaction, invoke it again only if its text is gone.

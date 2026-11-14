@@ -1,9 +1,9 @@
 {
   "name": "frantic",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": {
     "name": "Frantic maintainers"
   },
-  "description": "Orchestrator that keeps the main thread free while background helpers do the work, in two modes: code (spec, implement, review on a frozen tree) and generic (research, writing and documents, with sourced claims and a fresh verifier), plus a task list of pending decisions and a humanizer skill that runs on prose written to files or sent out",
+  "description": "Orchestrator that keeps the main thread free while background helpers do the work, in two modes: code (spec, implement, review on a frozen tree) and generic (research, writing and documents, with sourced claims and a fresh verifier), plus a housekeeping skill for checkpoints, handoffs, learnings and the self-review, a task list of pending decisions and a humanizer skill that runs on prose written to files or sent out",
   "keywords": ["orchestration", "subagents", "specs", "review", "research", "writing"]
 }

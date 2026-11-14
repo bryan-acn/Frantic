@@ -1,12 +1,12 @@
 # The generic skill
 
-The generic skill runs non-code work: research, writing, editing documents, summaries and comparisons. It keeps the code skill's setup (ledger, handoffs, learnings, self-review) and replaces the spec with a brief. Every factual claim cites a source, and a fresh verifier checks the load-bearing ones. The procedure is in [SKILL.md](../skills/generic/SKILL.md) ([Codex version](../codex/skills/generic/SKILL.md)).
+The generic skill runs non-code work: research, writing, editing documents, summaries and comparisons. It shares the housekeeping skill's ledger, handoffs, learnings and self-review with code and replaces the spec with a brief. Every factual claim cites a source, and a fresh verifier checks the load-bearing ones. The procedure is in [SKILL.md](../skills/generic/SKILL.md) ([Codex version](../codex/skills/generic/SKILL.md)).
 
 Invoke it as `/generic` (installed by hand) or `/frantic:generic` (plugin). Shared pieces are in [core.md](core.md).
 
-## It needs the code skill
+## It needs the code and housekeeping skills
 
-Generic reads the code skill's `SKILL.md`, `reference.md` and `self-review.md` from `${CLAUDE_SKILL_DIR}/../code/`, so install code beside it in the same skills folder. Its global `learnings.md` is the code skill's copy on a by-hand install; a plugin install uses `${CLAUDE_PLUGIN_DATA}/learnings.md`, seeded from that copy on first run. The plugin and the by-hand steps in [core.md](core.md#1-the-skills-agents-and-tools) install both. The Codex port's generic reads `~/.codex/skills/code/` the same way.
+Generic uses the housekeeping skill in `${CLAUDE_SKILL_DIR}/../housekeeping/` for the ledger, handoffs, learnings and self-review, and reads the code skill's `SKILL.md` and `reference.md` from `${CLAUDE_SKILL_DIR}/../code/` for tiers and Codex, so install both beside it in the same skills folder. Its global `learnings.md` is the housekeeping skill's copy on a by-hand install; a plugin install uses `${CLAUDE_PLUGIN_DATA}/learnings.md`, seeded from that copy on first run. The plugin and the by-hand steps in [core.md](core.md#1-the-skills-agents-and-tools) install all three. The Codex port's generic reads `~/.codex/skills/housekeeping/` and `~/.codex/skills/code/` the same way.
 
 ## When to use it, and when not
 
@@ -36,4 +36,4 @@ Generic runs the code skill's Codex check once per session. A Codex brief carrie
 
 ## Ledger, handoffs and self-review
 
-The ledger and handoffs follow the code skill, with the differences described in [core.md](core.md#the-ledger): `Folder:` replaces `Repo:`, and outside git the output files and their state replace the branch, status and commit lines. End of day, under the same conditions as code, generic runs code's [self-improvement review](core.md#the-self-improvement-review). For a non-git folder, the review's Codex opt-out check reads that folder's CLAUDE.md and AGENTS.md as it does a repo's.
+The ledger and handoffs follow the housekeeping skill, with the differences described in [core.md](core.md#the-ledger): `Folder:` replaces `Repo:`, and outside git the output files and their state replace the branch, status and commit lines. End of day, under the same conditions as code, housekeeping runs the [self-improvement review](core.md#the-self-improvement-review). For a non-git folder, the review's Codex opt-out check reads that folder's CLAUDE.md and AGENTS.md as it does a repo's.

@@ -2,7 +2,7 @@
 
 The code skill runs coding work: code, tests, specs and a code repo's docs. A spec writer turns your request into numbered rules, parallel helpers implement them with one owner per file, and a reviewer checks the committed result against the spec before it comes back to you. The procedure is in [SKILL.md](../skills/code/SKILL.md) ([Codex version](../codex/skills/code/SKILL.md)); worktrees, CLI commands and platform limits are in [reference.md](../skills/code/reference.md).
 
-Invoke it as `/code` (installed by hand) or `/frantic:code` (plugin). The main-thread rules load it before any helper edits code, so you rarely type it. Shared pieces, such as install, the ledger, handoffs and self-improvement, are in [core.md](core.md).
+Invoke it as `/code` (installed by hand) or `/frantic:code` (plugin). The main-thread rules load it before any helper edits code, so you rarely type it. Shared pieces, such as install, the ledger, handoffs and self-improvement, are in [core.md](core.md) and the [housekeeping skill](../skills/housekeeping/SKILL.md).
 
 ## The workflow
 
@@ -18,7 +18,7 @@ You describe the change; the skill plans it, farms it out and brings it back rev
 
 ## The lifecycle
 
-The skill covers spec approval, ownership, helpers, freeze, review and handoff; follow [sections 1-8](../skills/code/SKILL.md#1-main-thread) for the lifecycle. The [light path](../skills/code/SKILL.md#3-spec-then-split) retains checks, frozen review and checkpoints. Worktrees, CLI commands and platform limits live in [reference.md](../skills/code/reference.md).
+The skill covers spec approval, ownership, helpers, freeze, review and handoff; follow [sections 1-7](../skills/code/SKILL.md#1-main-thread) for the lifecycle; checkpoints and handoffs are in the [housekeeping skill](../skills/housekeeping/SKILL.md). The [light path](../skills/code/SKILL.md#3-spec-then-split) retains checks, frozen review and checkpoints. Worktrees, CLI commands and platform limits live in [reference.md](../skills/code/reference.md).
 
 ## When it's worth it
 
