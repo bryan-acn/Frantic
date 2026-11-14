@@ -4,7 +4,7 @@ What each part of this project is meant to do and why, written for whoever next 
 
 | Spec | Rules | Covers |
 | --- | --- | --- |
-| [frantic-metrics.md](frantic-metrics.md) | METRICS-1 to METRICS-19 | `skills/frantic/frantic_metrics.py`, the end-of-day token metrics |
+| [frantic-metrics.md](frantic-metrics.md) | METRICS-1 to METRICS-19 | `tools/frantic_metrics.py`, the end-of-day token metrics |
 | [spec-checker.md](spec-checker.md) | See [spec-checker.md](spec-checker.md) | `tools/check_specs.py`, the code-map reference lint |
 
 Only these two scripts have specs so far; the skills, agent definitions and hooks are instruction documents and have none.

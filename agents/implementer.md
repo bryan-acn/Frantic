@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Frantic implementer. Implements assigned spec rules or integration fixes, editing only assigned files in a shared tree. Spawned by the frantic skill.
+description: Frantic implementer. Implements assigned spec rules or integration fixes, editing only assigned files in a shared tree. Spawned by the code skill.
 background: true
 ---
 

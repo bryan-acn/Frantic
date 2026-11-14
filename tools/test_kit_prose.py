@@ -7,10 +7,16 @@ import pytest
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SKILLS = ("skills/frantic/SKILL.md", "codex/skills/frantic/SKILL.md")
+SKILLS = ("skills/code/SKILL.md", "codex/skills/code/SKILL.md")
 IMPLEMENTERS = ("agents/implementer.md", "codex/agents/frantic_implementer.toml")
-DENIAL_GUIDES = (*SKILLS, "skills/frantic/reference.md", "README.md")
+DENIAL_GUIDES = (*SKILLS, "skills/code/reference.md", "docs/code.md")
 STARTUP_RULES = ("hooks/session-start.md", "templates/CLAUDE.md.snippet")
+GENERIC_SKILLS = ("skills/generic/SKILL.md", "codex/skills/generic/SKILL.md")
+TOOLS_DIR = REPO_ROOT / "tools"
+FEATURE_SLICING_RULE = (
+    "Take every new ask as its own feature: slice changes so each ships, reviews and backs out on its own; "
+    "bundle only parts that touch the same lines; tell the user the split in one line and nudge once when a change grows."
+)
 
 
 def read_prose(relative_path):
@@ -18,7 +24,7 @@ def read_prose(relative_path):
 
 
 @pytest.mark.parametrize(
-    "relative_path", (*SKILLS, *IMPLEMENTERS, "README.md", "templates/docs/specs/README.md")
+    "relative_path", (*SKILLS, *IMPLEMENTERS, "docs/code.md", "templates/docs/specs/README.md")
 )
 def test_code_map_fill_follows_final_hash_check(relative_path):
     prose = read_prose(relative_path)
@@ -73,7 +79,7 @@ def test_handoff_uses_start_folder_with_repo_copy(relative_path):
     assert "regardless of the session's start folder" not in prose
 
 
-@pytest.mark.parametrize("relative_path", (*SKILLS, "README.md"))
+@pytest.mark.parametrize("relative_path", (*SKILLS, "docs/core.md"))
 def test_checkpoint_archives_old_twin_before_repo_change(relative_path):
     prose = read_prose(relative_path)
     assert "If the pinned repo changed since the previous checkpoint" in prose
@@ -107,7 +113,7 @@ def test_session_start_reads_its_own_handoff(relative_path):
     assert "read that repo's `handoff.md`" not in prose
 
 
-@pytest.mark.parametrize("relative_path", (*SKILLS, *STARTUP_RULES, "README.md"))
+@pytest.mark.parametrize("relative_path", (*SKILLS, *STARTUP_RULES, "docs/core.md"))
 def test_handoff_twins_record_reciprocal_paths_and_archive_together(relative_path):
     prose = read_prose(relative_path)
     assert "Twin: <other handoff's full path>" in prose
@@ -117,7 +123,7 @@ def test_handoff_twins_record_reciprocal_paths_and_archive_together(relative_pat
     assert "to `handoff-<date>.md`" in prose
 
 
-@pytest.mark.parametrize("relative_path", (*STARTUP_RULES, SKILLS[1], "README.md"))
+@pytest.mark.parametrize("relative_path", (*STARTUP_RULES, SKILLS[1], "docs/core.md"))
 def test_startup_checks_the_repo_named_in_handoff(relative_path):
     prose = read_prose(relative_path)
     assert "git -C <pinned repo> status --short" in prose
@@ -149,15 +155,16 @@ def test_code_map_writer_exception_covers_fast_and_light_paths(relative_path):
 
 @pytest.mark.parametrize(
     "relative_path",
-    ("skills/frantic/self-review.md", "codex/skills/frantic/references/limits.md"),
+    ("skills/code/self-review.md", "codex/skills/code/references/limits.md"),
 )
 def test_critic_uses_start_folder(relative_path):
     prose = read_prose(relative_path)
     assert "session's start-folder project folder" in prose
     assert "Use the pinned repo's project folder" not in prose
-    if relative_path == "skills/frantic/self-review.md":
+    if relative_path == "skills/code/self-review.md":
         assert "Pass this transcript folder to `frantic_metrics.py`" in prose
-        assert 'frantic_metrics.py" "<project folder>"' in prose
+        assert '<skill dir>/../../tools/frantic_metrics.py" "<project folder>"' in prose
+        assert not re.search(r"<skill dir>/frantic_metrics\.py", prose)
 
 
 @pytest.mark.parametrize("relative_path", SKILLS)
@@ -168,12 +175,12 @@ def test_interrogation_includes_reviewer_questions(relative_path):
     assert "findings or decisions contradicting rules or the approved proposal" in interrogation
 
 
-@pytest.mark.parametrize("relative_path", (*SKILLS, "skills/frantic/reference.md"))
+@pytest.mark.parametrize("relative_path", (*SKILLS, "skills/code/reference.md"))
 def test_cli_timeout_includes_reporting_margin(relative_path):
     prose = read_prose(relative_path)
     assert "5 minutes, or 20% for budgets over 25 minutes" in prose
     assert "<stop-budget>" not in prose
-    if relative_path == "skills/frantic/reference.md":
+    if relative_path == "skills/code/reference.md":
         assert prose.count("timeout <budget-plus-margin>m") == 2
 
 
@@ -182,7 +189,7 @@ def test_claude_skill_stays_within_word_budget():
 
 
 def test_critic_timeouts_include_reporting_margin():
-    prose = read_prose("skills/frantic/self-review.md")
+    prose = read_prose("skills/code/self-review.md")
     assert "30-minute budget" in prose
     assert "timeout 36m" in prose
     assert "Time budget: 15 minutes" in prose
@@ -207,7 +214,7 @@ def test_compaction_hook_does_not_invite_clear():
     assert "/clear" not in read_prose("hooks/compaction-handoff.md")
 
 
-@pytest.mark.parametrize("relative_path", (*SKILLS, *STARTUP_RULES, "README.md"))
+@pytest.mark.parametrize("relative_path", (*SKILLS, *STARTUP_RULES, "docs/core.md"))
 def test_each_handoff_archive_avoids_collisions(relative_path):
     archive_lines = [
         line for line in read_prose(relative_path).splitlines()
@@ -240,7 +247,7 @@ def test_handoff_defers_to_ledger(relative_path):
     assert "the ledger wins where they differ" in read_prose(relative_path)
 
 
-@pytest.mark.parametrize("relative_path", ("README.md", "docs/specs/README.md"))
+@pytest.mark.parametrize("relative_path", ("docs/code.md", "docs/specs/README.md"))
 def test_checker_readmes_link_rules_without_fixed_ranges(relative_path):
     prose = read_prose(relative_path)
     assert not re.search(r"SPEC-1 (?:through|to) SPEC-\d+", prose)
@@ -248,14 +255,14 @@ def test_checker_readmes_link_rules_without_fixed_ranges(relative_path):
 
 
 def test_self_review_requires_usable_codex_and_conditional_dashboard():
-    prose = read_prose("skills/frantic/self-review.md")
+    prose = read_prose("skills/code/self-review.md")
     assert "if none or missing, skip" in prose
     assert "ignoring a repo's opt-out" not in prose
     assert "the critic gets none of that repo's material" not in prose
     assert "only when the main-thread rules name a dashboard" in prose
 
 
-@pytest.mark.parametrize("relative_path", (SKILLS[1], "codex/skills/frantic/references/limits.md"))
+@pytest.mark.parametrize("relative_path", (SKILLS[1], "codex/skills/code/references/limits.md"))
 def test_native_read_only_is_not_enforced_by_agent_file(relative_path):
     prose = read_prose(relative_path)
     assert "read-only is enforced only for a run using `-s read-only`; otherwise it is a brief instruction" in prose.lower()
@@ -263,7 +270,7 @@ def test_native_read_only_is_not_enforced_by_agent_file(relative_path):
 
 
 def test_missing_codex_review_reports_unreviewed():
-    for relative_path in (SKILLS[1], "README.md"):
+    for relative_path in (SKILLS[1], "docs/core.md"):
         prose = read_prose(relative_path)
         assert "review skill missing" in prose
         assert "why review did not run" in prose
@@ -277,3 +284,112 @@ def test_reviewer_effort_precedence_is_explicitly_assumed():
 
 def test_codex_skill_stays_within_word_budget():
     assert len(read_prose(SKILLS[1]).split()) <= 3330
+
+
+@pytest.mark.parametrize("relative_path", GENERIC_SKILLS)
+def test_generic_skill_stays_within_word_budget(relative_path):
+    assert len(read_prose(relative_path).split()) <= 1200
+
+
+@pytest.mark.parametrize("relative_path", (*SKILLS, *GENERIC_SKILLS))
+def test_every_skill_takes_each_ask_as_its_own_feature(relative_path):
+    assert FEATURE_SLICING_RULE in read_prose(relative_path)
+
+
+@pytest.mark.parametrize(
+    ("relative_path", "ledger_name"),
+    (
+        (GENERIC_SKILLS[0], "`frantic-${CLAUDE_SESSION_ID}.md`"),
+        (GENERIC_SKILLS[1], "`frantic-<folder name>-<YYYYMMDD-HHMM>.md`"),
+    ),
+)
+def test_generic_ledger_keeps_frantic_prefix(relative_path, ledger_name):
+    assert ledger_name in read_prose(relative_path)
+
+
+@pytest.mark.parametrize("relative_path", GENERIC_SKILLS)
+def test_generic_never_assumes(relative_path):
+    prose = read_prose(relative_path)
+    assert "Never assume. If a request has more than one reasonable reading" in prose
+    assert "ask the user before briefing anyone" in prose
+    assert "never fill one with your own assumption" in prose
+
+
+@pytest.mark.parametrize("relative_path", GENERIC_SKILLS)
+def test_generic_cites_a_source_for_every_claim(relative_path):
+    prose = read_prose(relative_path)
+    assert "Cite a source for every factual claim" in prose
+    assert "Mark a claim without one as unsourced" in prose
+    assert '"Not found" is a valid answer; never fill a gap with a plausible guess' in prose
+
+
+@pytest.mark.parametrize("relative_path", GENERIC_SKILLS)
+def test_generic_uses_a_fresh_verifier(relative_path):
+    prose = read_prose(relative_path)
+    assert "a fresh verifier, not told the conclusion, checks every load-bearing claim" in prose
+    assert "no claim, figure or quoted wording changed" in prose
+    assert "One fix round" in prose
+
+
+@pytest.mark.parametrize("relative_path", GENERIC_SKILLS)
+def test_generic_writing_ends_with_reader_test_and_check_questions(relative_path):
+    prose = read_prose(relative_path)
+    assert "Reader test: a fresh helper with none of the context reads the draft cold" in prose
+    assert 'End with 2-3 "check these" questions, each tied to one specific claim' in prose
+
+
+
+def test_generic_codex_brief_has_no_definition_and_skips_git_check_outside_repos():
+    prose = read_prose(GENERIC_SKILLS[0])
+    assert "A Codex brief carries no implementer definition" in prose
+    assert "Add `--skip-git-repo-check` to the command when the pinned folder isn't a git repo" in prose
+    assert "the timeout with its reporting margin, the `-o` report and the session-ID grep" in prose
+    assert "as code's `reference.md`, Codex helpers, says, under the same brief rules" not in prose
+
+
+@pytest.mark.parametrize("relative_path", ("hooks/compaction-handoff.md", *STARTUP_RULES))
+def test_handoff_rules_name_generic_non_repo_variant(relative_path):
+    prose = read_prose(relative_path)
+    assert "when the ledger has a `Folder:` line (a generic run), the non-repo handoff variant" in prose
+    assert "section 8 of `frantic:generic` (plugin) or `generic` (installed by hand) also applies" in prose
+    assert "whichever skill the" not in prose
+
+
+def test_self_review_opt_out_check_covers_non_git_folders():
+    prose = read_prose("skills/code/self-review.md")
+    assert (
+        "For a generic run in a non-git folder (a ledger `Folder:` line), the Codex opt-out check reads "
+        "that folder's CLAUDE.md and AGENTS.md exactly as it does a repo's."
+    ) in prose
+    assert "line per cleared repo (none for a non-git folder)" in prose
+
+
+@pytest.mark.parametrize("relative_path", GENERIC_SKILLS)
+def test_generic_verifier_runs_at_main_model(relative_path):
+    assert "The verifier runs at the main model with no `model` override, like code's reviewer." in read_prose(relative_path)
+
+
+@pytest.mark.parametrize("relative_path", STARTUP_RULES)
+def test_small_tasks_route_by_kind(relative_path):
+    prose = read_prose(relative_path)
+    assert (
+        "small code tasks take the code skill's light path; small non-code tasks go to one generic helper, "
+        "with the verifier still running when claims are load-bearing."
+    ) in prose
+    assert "a small task takes the code skill's light path" not in prose
+
+
+def test_startup_rules_share_handoff_and_small_task_lines():
+    session_start, snippet = (read_prose(path).splitlines() for path in STARTUP_RULES)
+    for marker in ("small code tasks take", "the non-repo handoff variant"):
+        assert [line for line in session_start if marker in line] == [line for line in snippet if marker in line]
+
+def test_tools_readme_lists_every_script_and_only_existing_ones():
+    listed = set(re.findall(r"^- `([^`]+)`:", read_prose("tools/README.md"), flags=re.MULTILINE))
+    scripts = {
+        path.name for path in TOOLS_DIR.iterdir()
+        if path.is_file() and path.name != "README.md" and not path.name.startswith("test_")
+    }
+    assert listed
+    assert listed <= scripts, f"listed but missing: {sorted(listed - scripts)}"
+    assert scripts <= listed, f"not listed: {sorted(scripts - listed)}"

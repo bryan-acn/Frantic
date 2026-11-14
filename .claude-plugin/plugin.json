@@ -1,9 +1,9 @@
 {
   "name": "frantic",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": {
     "name": "Frantic maintainers"
   },
-  "description": "Keep the main thread free while background helpers write the spec, implement it and review it on a frozen tree",
-  "keywords": ["orchestration", "subagents", "specs", "review"]
+  "description": "Orchestrator that keeps the main thread free while background helpers do the work, in two modes: code (spec, implement, review on a frozen tree) and generic (research, writing and documents, with sourced claims and a fresh verifier), plus a task list of pending decisions",
+  "keywords": ["orchestration", "subagents", "specs", "review", "research", "writing"]
 }

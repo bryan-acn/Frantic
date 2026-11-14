@@ -1,4 +1,0 @@
-interface:
-  display_name: "Frantic"
-  short_description: "Spec-first parallel helpers with review"
-  default_prompt: "Use $frantic to spec, split and implement this change with parallel helpers, then review it."
