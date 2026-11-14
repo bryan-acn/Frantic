@@ -6,7 +6,7 @@ Invoke it as `/generic` (installed by hand) or `/frantic:generic` (plugin). Shar
 
 ## It needs the code skill
 
-Generic reads the code skill's `SKILL.md`, `reference.md`, `learnings.md` and `self-review.md` from `${CLAUDE_SKILL_DIR}/../code/`, so install code beside it in the same skills folder. The plugin and the by-hand steps in [core.md](core.md#1-the-skills-agents-and-tools) install both. The Codex port's generic reads `~/.codex/skills/code/` the same way.
+Generic reads the code skill's `SKILL.md`, `reference.md` and `self-review.md` from `${CLAUDE_SKILL_DIR}/../code/`, so install code beside it in the same skills folder. Its global `learnings.md` is the code skill's copy on a by-hand install; a plugin install uses `${CLAUDE_PLUGIN_DATA}/learnings.md`, seeded from that copy on first run. The plugin and the by-hand steps in [core.md](core.md#1-the-skills-agents-and-tools) install both. The Codex port's generic reads `~/.codex/skills/code/` the same way.
 
 ## When to use it, and when not
 

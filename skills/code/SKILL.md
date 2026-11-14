@@ -7,7 +7,7 @@ description: Run a coding task: a spec writer, then parallel background helpers 
 
 Goals, in order: accuracy, even at higher wall-clock or token cost; the main thread stays unblocked; small, exact context; wall-clock speed over token cost. Use this kit's agents, built-ins and skills, plus Codex CLI when available (section 1).
 
-The main-thread rules come from the plugin's SessionStart hook, or from the CLAUDE.md snippet when the kit is installed by hand. They apply throughout.
+The main-thread rules come from the plugin's SessionStart hook or, for a by-hand install, the CLAUDE.md snippet; they apply throughout.
 
 Helpers: `frantic:spec-writer`, `frantic:implementer` and `frantic:reviewer` (drop the `frantic:` prefix for agents copied into an agents folder by hand). Their definitions hold each role's fixed rules; briefs carry only the task-specific parts below.
 
@@ -22,7 +22,7 @@ Helpers: `frantic:spec-writer`, `frantic:implementer` and `frantic:reviewer` (dr
 - Between unrelated tasks, suggest `/clear` so old context doesn't crowd new work; write the handoff (section 8) first if anything is open.
 - No code without a spec: neither the main thread nor any helper writes code for behaviour that no spec rule describes, except changes that don't alter behaviour (refactor, typo, test-only; section 3).
 - For this kit's prose-only changes, the user-approved proposal is the gate; no spec writer. Behaviour changes to its scripts remain spec-first.
-- Before the first helper brief of a session, read the global `${CLAUDE_SKILL_DIR}/learnings.md` and, if it exists, the project's `~/.claude/projects/<start-folder slug>/learnings.md` (slug as in section 8). The global file's header says when to add, promote and delete entries.
+- Before the first helper brief of a session, read the global learnings file and, if it exists, the project's `~/.claude/projects/<start-folder slug>/learnings.md` (slug as in section 8). If `${CLAUDE_PLUGIN_DATA}` still starts with `$` (by-hand install), the global file is `${CLAUDE_SKILL_DIR}/learnings.md`; else it is `${CLAUDE_PLUGIN_DATA}/learnings.md`: if missing, create its folder and copy `${CLAUDE_SKILL_DIR}/learnings.md` there. Append global lessons there; its header says when to add, promote and delete entries.
 - Before writing an ad-hoc command, check `${CLAUDE_SKILL_DIR}/../../tools/README.md` for a script.
 - Codex check, once per session before the first spawn, in the Bash tool: `command -v codex`, else the newest VS Code extension's binary, on Windows `"$(ls -d ~/.vscode/extensions/openai.chatgpt-* | sort -V | tail -1)/bin/windows-x86_64/codex.exe"` (resolve it each session, never from a saved path; other platforms not checked). Then `<codex> login status` must exit 0 with `Logged in` in its output; anything else means none. Record `Codex: <path>` or `Codex: none` in the ledger; `Codex: none (repo opts out)` when the repo's CLAUDE.md or AGENTS.md says not to use Codex (delegating sends repo contents to OpenAI). With none, Claude does all the work at section 4's Claude tiers.
 
@@ -30,7 +30,7 @@ Helpers: `frantic:spec-writer`, `frantic:implementer` and `frantic:reviewer` (dr
 
 Before the first spawn, create `frantic-${CLAUDE_SESSION_ID}.md` in the session scratchpad (else the OS temp dir). One line per item:
 - `Repo: <absolute path>`; `Base: <full hash from git rev-parse HEAD>`; `git status --short`; `Stash: <hash>` if `git stash create` prints one; it keeps tracked pre-existing changes without changing the tree, index or stash list but omits untracked files, so list those explicitly. Never record `HEAD` as a hash. `/rewind` doesn't undo helper edits.
-- `Codex: <path>` or `Codex: none` (section 1).
+- The `Codex:` line (section 1).
 - Ownership map: part, files, owner.
 - Helpers: part, owner (claude or codex), tier (plus model and effort only where they differ from the tier table), time budget, status (running, reported, consumed, failed, stopped), last report consumed; for Claude the agent ID; for Codex the shell task ID, report path and Codex session ID.
 - Interrogation verdicts (section 6): question, rule ID or approved proposal, keep, change or gap.
@@ -41,7 +41,7 @@ Never spend a tool call on the ledger alone: append lines in the shell call of t
 ## 3. Spec, then split
 
 - Light path: one part, at most 2 files and 2 rules, no security rule, invariant or protected path. Keep Repo, Base, Stash, status (including untracked files), Codex, verbatim decisions and the Helpers line (owner and IDs), batched with their actions. Run the Codex check; assign by the owner rule below. Where specs apply, a low-effort writer runs if a rule changes, a bug fix needs a missing rule or the area lacks a spec; backfill only touched behaviour and direct dependencies, with the approval gate. One implementer fills authorised code-map cells after the hash check (section 4); run the suite, spec check, freeze and medium-effort review (section 6). Skip interrogation; write the checkpoint. Trivial edits (typo, doc line, one-line restoration of an existing rule) may be made directly (Edit or byte-safe writes per `implementer.md`), then a focused check.
-- If the request is vague (more than one reasonable reading would lead to different rules or code), ask the user to clarify before briefing the spec writer or any helper, or editing yourself. Never put your own assumptions in a brief as target behaviour.
+- If the request is vague (more than one reasonable reading would lead to different rules or code), ask the user before briefing any helper or editing yourself. Never put your own assumptions in a brief as target behaviour.
 - Where specs apply, before implementation spawn one `frantic:spec-writer` per spec file, in parallel for independent files: effort `low` for one or two rules, otherwise unset. Implementers never write specs. Brief: repo, verbatim user request and decisions, paths to read, and updating, backfilling or code-map fill-in.
 - The writer reports rules added or changed and open questions. Approval gate: for behaviour users or security would notice (a new feature, a changed rule, a new or changed security rule), show the user the rule diff (each ID with one line) and open questions; wait for a yes before the split. If the main-thread rules name a pending-decisions file, also add the gate there as one yes/no item (task-list skill) and remove it once answered. Skip the gate for bug fixes restoring an existing rule, refactors, typos and test-only changes; otherwise put only the open questions to the user. Briefed target behaviour must follow the user's clear request and decisions; the resulting rules still need approval at the gate.
 - Without a spec, the writer backfills touched behaviour and direct dependencies; lists the rest as not yet specified. Section 6's frozen-commit review checks every backfilled rule against the code.
@@ -54,7 +54,7 @@ Then split:
 - Unknown layout: path-only Glob/Grep, or one scout: Codex read-only when available (`reference.md`, Codex helpers), else one `Explore` (it skips CLAUDE.md and can't be resumed).
 - A part that touches an invariant or security rule in CLAUDE.md or AGENTS.md gets its own helper; its brief names the rule's heading without pasting it.
 - Parts that write protected paths (`.claude/`, `~/.claude/`, `.git`, `.vscode`, `.husky`) go to one helper; warn the user to expect a prompt.
-- Owner per part. With `Codex: none`, every part goes to a `frantic:implementer`. With Codex, Claude keeps the spec writer, approval gate, split, ledger, integration, reviewer and final validation; Codex gets the grunt work: implementation parts, mechanical edits, integration fix-ups and read-only scouting. These stay on a `frantic:implementer`: parts touching an invariant or security rule in CLAUDE.md or AGENTS.md, writing protected paths or anything outside the repo (Codex's sandbox denies them and can't ask for approval), or needing a Claude-only skill or tool.
+- Owner per part. With `Codex: none`, every part goes to a `frantic:implementer`. With Codex, Claude keeps the spec writer, approval gate, split, ledger, integration, reviewer and final validation; Codex gets implementation parts, mechanical edits, integration fix-ups and read-only scouting. These stay on a `frantic:implementer`: parts touching an invariant or security rule in CLAUDE.md or AGENTS.md, writing protected paths or anything outside the repo (Codex's sandbox denies them and can't ask for approval), or needing a Claude-only skill or tool.
 
 ## 4. Spawn
 
@@ -139,4 +139,4 @@ Triggers:
 4. End of day only, with at least two distinct incidents today (new learning, failed/redone helper, review needing fixes, user correction) and usable Codex: run `${CLAUDE_SKILL_DIR}/self-review.md`, including its live repo opt-out check.
 5. At end of day, after step 1, tell the user they can run /clear (only the user can); the main-thread rules read the handoff when the cleared session starts. If step 4 started the critic, say it runs in the background; no need to wait.
 
-Worktrees, scale-out, limits and Codex helpers: `${CLAUDE_SKILL_DIR}/reference.md`. Read it only when one comes up.
+Worktrees, scale-out, limits and Codex helpers: `${CLAUDE_SKILL_DIR}/reference.md`. Read it only when needed.

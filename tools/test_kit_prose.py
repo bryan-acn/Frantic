@@ -393,3 +393,48 @@ def test_tools_readme_lists_every_script_and_only_existing_ones():
     assert listed
     assert listed <= scripts, f"listed but missing: {sorted(listed - scripts)}"
     assert scripts <= listed, f"not listed: {sorted(scripts - listed)}"
+
+
+@pytest.mark.parametrize(
+    ("relative_path", "shipped_learnings"),
+    (
+        ("skills/code/SKILL.md", "${CLAUDE_SKILL_DIR}/learnings.md"),
+        ("skills/generic/SKILL.md", "${CLAUDE_SKILL_DIR}/../code/learnings.md"),
+    ),
+)
+def test_claude_skills_keep_plugin_learnings_in_data_folder(relative_path, shipped_learnings):
+    learnings_line = next(
+        line for line in read_prose(relative_path).splitlines()
+        if line.startswith("- Before the first helper brief of a session")
+    )
+    hand_install_check = f"If `${{CLAUDE_PLUGIN_DATA}}` still starts with `$` (by-hand install), the global file is `{shipped_learnings}`"
+    seed_copy = f"create its folder and copy `{shipped_learnings}` there"
+    assert hand_install_check in learnings_line
+    assert "else it is `${CLAUDE_PLUGIN_DATA}/learnings.md`: if missing, " + seed_copy in learnings_line
+    assert learnings_line.index(hand_install_check) < learnings_line.index("copy `")
+    assert "Append global lessons there" in learnings_line
+
+
+def test_self_review_uses_plugin_learnings_file():
+    prose = read_prose("skills/code/self-review.md")
+    assert (
+        "`<learnings file>` is the global learnings file the loaded skill's SKILL.md names "
+        "(the plugin data folder's `learnings.md` for a plugin install, else `<skill dir>/learnings.md`)"
+    ) in prose
+    assert 'for f in "<learnings file>" "<project folder>/learnings.md"' in prose
+    assert 'cat "<learnings file>"' in prose
+    assert '"<skill dir>/learnings.md"' not in prose
+    assert "learnings.md in your working folder" not in prose
+
+
+def test_no_doc_says_plugin_learnings_are_lost_on_update():
+    doc_paths = ("README.md", *(path.relative_to(REPO_ROOT).as_posix() for path in (REPO_ROOT / "docs").glob("*.md")))
+    for relative_path in doc_paths:
+        prose = read_prose(relative_path)
+        assert not re.search(r"(do not|don't|does not|doesn't) survive (plugin )?updates", prose), relative_path
+        assert "A fix is planned" not in prose, relative_path
+    for relative_path in ("docs/core.md", "docs/install.md"):
+        prose = read_prose(relative_path)
+        assert "${CLAUDE_PLUGIN_DATA}/learnings.md" in prose
+        assert "--keep-data" in prose
+        assert "checked against Claude Code's plugin docs only" in prose
