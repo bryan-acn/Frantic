@@ -33,6 +33,7 @@ Codex differences that shape this skill (per the Codex subagents docs, 2026-10; 
 - For this kit's prose-only changes, the user-approved proposal is the gate; no spec writer. Behaviour changes to its scripts remain spec-first.
 - Before the first helper brief, read this skill's `learnings.md` and the project's `~/.codex/frantic/<start-folder slug>/learnings.md` if present; follow the global file's recording and pruning rules.
 - Before writing an ad-hoc command, check `~/.codex/tools/README.md` for a script.
+- Humanizer for written prose: section 1 of `~/.codex/skills/generic/SKILL.md`.
 
 ## 2. Ledger file
 
