@@ -407,9 +407,11 @@ def test_claude_skills_keep_plugin_learnings_in_data_folder(relative_path, shipp
         line for line in read_prose(relative_path).splitlines()
         if line.startswith("- Before the first helper brief of a session")
     )
-    assert "The global file is `${CLAUDE_PLUGIN_DATA}/learnings.md` for a plugin install" in learnings_line
-    assert f"(if missing, first copy `{shipped_learnings}` there)" in learnings_line
-    assert f"if that path still starts with `$` (by-hand install), it is `{shipped_learnings}`" in learnings_line
+    hand_install_check = f"If `${{CLAUDE_PLUGIN_DATA}}` still starts with `$` (by-hand install), the global file is `{shipped_learnings}`"
+    seed_copy = f"create its folder and copy `{shipped_learnings}` there"
+    assert hand_install_check in learnings_line
+    assert "else it is `${CLAUDE_PLUGIN_DATA}/learnings.md`: if missing, " + seed_copy in learnings_line
+    assert learnings_line.index(hand_install_check) < learnings_line.index("copy `")
     assert "Append global lessons there" in learnings_line
 
 
