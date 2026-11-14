@@ -324,7 +324,7 @@ def test_security_sensitive_change_gets_a_second_security_only_reviewer(relative
         "Other changes keep one reviewer."
     ) in numbered_step(prose, 5)
     assert "(both reports when two ran)" in numbered_step(prose, 6)
-    assert "only by the reviewer whose findings caused them" in numbered_step(prose, 8)
+    assert "by one reviewer with an unmarked brief, so it runs every check" in numbered_step(prose, 8)
 
 
 @pytest.mark.parametrize("relative_path", ("agents/reviewer.md", "codex/agents/frantic_reviewer.toml"))
